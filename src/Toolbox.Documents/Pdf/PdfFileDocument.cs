@@ -132,6 +132,8 @@ public sealed class PdfFileDocument : IPdfDocument
     /// Parses all pages (words + sheet numbers) in parallel, each worker with its own reader,
     /// so later Words/SheetNumber calls are instant. Safe to call more than once.
     /// </summary>
+    Task IPdfDocument.PrefetchAsync(CancellationToken ct) => PrefetchAsync(0, null, ct);
+
     public Task PrefetchAsync(int degree = 0, IProgress<int>? progress = null, CancellationToken ct = default)
     {
         if (degree <= 0) degree = Math.Clamp(Environment.ProcessorCount / 2, 1, 6);

@@ -23,8 +23,8 @@ public sealed class WindowsOcrService : IOcrService
 
     public static bool IsAvailable => OcrEngine.AvailableRecognizerLanguages.Count > 0;
 
-    public Task<IReadOnlyList<PdfWord>> ReadAsync(byte[] png, int page, double pxPerPt, CancellationToken ct = default) =>
-        ReadAsync(png, page, pxPerPt, 0, 0, ct);
+    public Task<IReadOnlyList<PdfWord>> ReadAsync(byte[] png, int page, double pxPerPt, CancellationToken ct = default, (double X, double Y)? origin = null) =>
+        ReadAsync(png, page, pxPerPt, origin?.X ?? 0, origin?.Y ?? 0, ct);
 
     /// <summary>
     /// As <see cref="IOcrService.ReadAsync"/>, for an image of a page region: (originXPt, originYPt) is the
