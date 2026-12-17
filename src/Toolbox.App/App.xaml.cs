@@ -1,13 +1,57 @@
-﻿using System.Configuration;
-using System.Data;
+using System.IO;
 using System.Windows;
+using System.Windows.Threading;
+using Microsoft.Extensions.DependencyInjection;
+using Toolbox.App.Services;
+using Toolbox.Core;
 
 namespace Toolbox.App;
 
-/// <summary>
-/// Interaction logic for App.xaml
-/// </summary>
 public partial class App : Application
 {
-}
+    public ServiceProvider? Services { get; private set; }
 
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        DispatcherUnhandledException += OnUnhandled;
+        AppDomain.CurrentDomain.UnhandledException += (_, a) => WriteCrash(a.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, a) => { WriteCrash(a.Exception); a.SetObserved(); };
+
+        Services = AppServices.Build();
+        var settings = Services.GetRequiredService<ISettingsStore>().Load();
+        Services.GetRequiredService<ThemeService>().Apply(settings.Theme);
+
+        var window = Services.GetRequiredService<MainWindow>();
+        MainWindow = window;
+        window.Show();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        Services?.Dispose();
+        base.OnExit(e);
+    }
+
+    private void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        WriteCrash(e.Exception);
+        MessageBox.Show(MainWindow, "Something went wrong:\n\n" + e.Exception.Message +
+            "\n\nDetails were saved to %LOCALAPPDATA%\\Toolbox\\logs\\crash.log.", "Toolbox",
+            MessageBoxButton.OK, MessageBoxImage.Error);
+        e.Handled = true;
+    }
+
+    /// <summary>App-level crash log (outside project folders; no document content).</summary>
+    internal static void WriteCrash(Exception? ex)
+    {
+        if (ex is null) return;
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Toolbox", "logs");
+            Directory.CreateDirectory(dir);
+            File.AppendAllText(Path.Combine(dir, "crash.log"), $"{DateTime.Now:O} {ex}\n\n");
+        }
+        catch (Exception) { }
+    }
+}
