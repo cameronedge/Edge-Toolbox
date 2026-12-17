@@ -51,6 +51,7 @@ public sealed class PdfLinkWriter : IPdfLinkWriter
                 var srcFrame = Frame(page);
                 var rect = srcFrame.ToUser(l.SourceBox);
                 var col = ParseColor(l.HighlightHex, (0.184, 0.502, 0.929));
+                var style = StyleOf(l);
 
                 PdfArray dest;
                 PdfDictionary action = new(doc);
@@ -84,7 +85,7 @@ public sealed class PdfLinkWriter : IPdfLinkWriter
                     action.Elements["/NewWindow"] = new PdfBoolean(false);
                 }
 
-                if (Style == LinkHighlightStyle.CompanionSquare)
+                if (style == LinkHighlightStyle.CompanionSquare)
                     AddAnnot(doc, page, CompanionSquare(doc, rect, col, date, l.Tooltip));
 
                 var link = new PdfDictionary(doc);
@@ -104,17 +105,29 @@ public sealed class PdfLinkWriter : IPdfLinkWriter
                 link.Elements["/BS"] = bs;
                 link.Elements["/A"] = action;
                 if (!string.IsNullOrEmpty(l.Tooltip)) link.Elements["/Contents"] = Text(l.Tooltip);
-                if (Style != LinkHighlightStyle.BorderOnly)
+                if (style != LinkHighlightStyle.BorderOnly)
                 {
                     var inner = rect.Inflate(-BorderWidth / 2);
                     var ops = $"/GS0 gs {Rgb(col)} rg {F(rect.Left)} {F(rect.Bottom)} {F(rect.Width)} {F(rect.Height)} re f\n" +
                               $"/GS1 gs {Rgb(col)} RG {F(BorderWidth)} w {F(inner.Left)} {F(inner.Bottom)} {F(inner.Width)} {F(inner.Height)} re S\n";
-                    link.Elements["/AP"] = Appearance(doc, rect, ops, TwoAlphaResources(doc, Style == LinkHighlightStyle.CompanionSquare ? 0 : FillOpacity));
+                    link.Elements["/AP"] = Appearance(doc, rect, ops, TwoAlphaResources(doc, style == LinkHighlightStyle.CompanionSquare ? 0 : FillOpacity));
                 }
                 AddAnnot(doc, page, link);
             }
             doc.Save(destTemp);
         }, ct);
+
+    /// <summary>
+    /// The link's own style ("link-appearance", "border-only"); the contract default "companion-square"
+    /// (or an unknown value) falls back to this writer's <see cref="Style"/>.
+    /// </summary>
+    public LinkHighlightStyle StyleOf(LinkSpec l) =>
+        (l.HighlightStyle ?? "").Trim().ToLowerInvariant().Replace("_", "-").Replace(" ", "-") switch
+        {
+            "link-appearance" or "linkappearance" => LinkHighlightStyle.LinkAppearance,
+            "border-only" or "borderonly" or "border" => LinkHighlightStyle.BorderOnly,
+            _ => Style,
+        };
 
     private PdfDictionary CompanionSquare(PdfDocument doc, UserRect rect, (double R, double G, double B) col, string date, string? tip)
     {

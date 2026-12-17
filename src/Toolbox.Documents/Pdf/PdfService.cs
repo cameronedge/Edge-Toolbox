@@ -3,6 +3,12 @@ using static Toolbox.Documents.Pdf.PdfWriteHelpers;
 
 namespace Toolbox.Documents.Pdf;
 
+/// <summary>Pages of one source PDF (0-based; null = all pages).</summary>
+public sealed record PdfPart(string Source, IReadOnlyList<int>? Pages = null);
+
+/// <summary>One output PDF made of parts, written to a temp path.</summary>
+public sealed record PdfAssembly(string DestTemp, IReadOnlyList<PdfPart> Parts, string? Title = null);
+
 /// <summary>
 /// PDF entry point. Reading: PdfPig (Apache-2.0). Rendering: Windows.Data.Pdf.
 /// Writing: PDFsharp 6.2.4 (MIT; later versions are AGPL and must not be used).
@@ -46,6 +52,48 @@ public sealed class PdfService : IPdfService
             }
             StripDanglingLinks(outDoc);
             outDoc.Save(destTemp);
+        }, ct);
+
+    /// <summary>
+    /// Builds several output PDFs from parts of other PDFs, opening each source only once (a 450 MB arch set
+    /// takes seconds to open, so a per-package open would dominate). Parts with null Pages copy every page.
+    /// </summary>
+    public Task AssembleAsync(IReadOnlyList<PdfAssembly> outputs, IProgress<int>? progress = null, CancellationToken ct = default) =>
+        Task.Run(() =>
+        {
+            var sources = new Dictionary<string, PdfDocument>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                int done = 0;
+                foreach (var o in outputs)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    foreach (var part in o.Parts) CheckNotSame(part.Source, o.DestTemp);
+                    EnsureDestFolder(o.DestTemp);
+                    using var outDoc = NewDoc();
+                    if (!string.IsNullOrEmpty(o.Title)) outDoc.Info.Title = o.Title;
+                    foreach (var part in o.Parts)
+                    {
+                        var full = System.IO.Path.GetFullPath(part.Source);
+                        if (!sources.TryGetValue(full, out var src)) sources[full] = src = OpenImport(full);
+                        var pages = part.Pages ?? Enumerable.Range(0, src.PageCount).ToList();
+                        foreach (var p in pages)
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            if (p < 0 || p >= src.PageCount)
+                                throw new ArgumentOutOfRangeException(nameof(outputs), $"Page {p} is outside 0..{src.PageCount - 1} of {part.Source}.");
+                            outDoc.AddPage(src.Pages[p]);
+                        }
+                    }
+                    StripDanglingLinks(outDoc);
+                    outDoc.Save(o.DestTemp);
+                    progress?.Report(++done);
+                }
+            }
+            finally
+            {
+                foreach (var s in sources.Values) s.Dispose();
+            }
         }, ct);
 
     private static PdfDocument NewDoc()

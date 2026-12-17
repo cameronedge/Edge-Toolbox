@@ -145,21 +145,24 @@ public sealed class PdfMarkupWriter : IPdfMarkupWriter
     // ---------------- Text box / callout ----------------
 
     /// <summary>Wraps the text to the box width and grows the box downward if the text needs more room.</summary>
-    private static (RectPt Box, List<string> Lines) Layout(RectPt box, string text)
+    /// <summary>The markup's font size (points), falling back to the default for bad values.</summary>
+    public static double SizeOf(Markup m) => m.FontSize is > 0 and < 200 ? m.FontSize : FontSize;
+
+    private static (RectPt Box, List<string> Lines) Layout(RectPt box, string text, double fs)
     {
-        var lines = Helvetica.Wrap(text, FontSize, Math.Max(10, box.W - 2 * TextMargin));
-        double need = lines.Count * LineHeight + 2 * TextMargin;
+        var lines = Helvetica.Wrap(text, fs, Math.Max(10, box.W - 2 * TextMargin));
+        double need = lines.Count * fs * 1.15 + 2 * TextMargin;
         return (box with { H = Math.Max(box.H, need) }, lines);
     }
 
-    private static string TextOps(PageFrame f, RectPt box, List<string> lines, (double R, double G, double B) col)
+    private static string TextOps(PageFrame f, RectPt box, List<string> lines, (double R, double G, double B) col, double fs)
     {
         double a = f.TextAngle * Math.PI / 180, cos = Math.Round(Math.Cos(a), 6), sin = Math.Round(Math.Sin(a), 6);
         var sb = new StringBuilder();
-        sb.Append($"BT {Rgb(col)} rg /Helv {F(FontSize)} Tf\n");
+        sb.Append($"BT {Rgb(col)} rg /Helv {F(fs)} Tf\n");
         for (int i = 0; i < lines.Count; i++)
         {
-            double x = box.X + TextMargin, y = box.Y + TextMargin + Helvetica.Ascent * FontSize + i * LineHeight;
+            double x = box.X + TextMargin, y = box.Y + TextMargin + Helvetica.Ascent * fs + i * fs * 1.15;
             var (ux, uy) = f.ToUser(x, y);
             sb.Append($"{F(cos)} {F(sin)} {F(-sin)} {F(cos)} {F(ux)} {F(uy)} Tm {ContentString(lines[i])} Tj\n");
         }
@@ -169,8 +172,9 @@ public sealed class PdfMarkupWriter : IPdfMarkupWriter
     private static void TextKeys(Ctx c, PdfDictionary d, Markup m)
     {
         var hex = ColorHex(Color(m));
-        var style = $"font: Helvetica {F(FontSize)}pt; text-align:left; margin:{F(TextMargin)}pt; line-height:{F(LineHeight)}pt; color:{hex}";
-        d.Elements["/DA"] = new PdfString($"{Rgb(Color(m))} rg /Helv {F(FontSize)} Tf");
+        double fs = SizeOf(m);
+        var style = $"font: Helvetica {F(fs)}pt; text-align:left; margin:{F(TextMargin)}pt; line-height:{F(fs * 1.15)}pt; color:{hex}";
+        d.Elements["/DA"] = new PdfString($"{Rgb(Color(m))} rg /Helv {F(fs)} Tf");
         d.Elements["/DS"] = new PdfString(style);
         var paras = (m.Text ?? "").Replace("\r\n", "\n").Split('\n').Select(p => $"<p>{XmlEscape(p)}</p>");
         var rc = "<?xml version=\"1.0\"?><body xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\" xfa:contentType=\"text/html\" " +
@@ -183,7 +187,7 @@ public sealed class PdfMarkupWriter : IPdfMarkupWriter
     private static PdfDictionary TextBox(Ctx c, PageFrame f, Markup m, bool border)
     {
         double lw = border ? 1 : 0;
-        var (box, lines) = Layout(m.Box, m.Text);
+        var (box, lines) = Layout(m.Box, m.Text, SizeOf(m));
         var rect = f.ToUser(box);
         var col = Color(m);
         var d = Base(c, "/FreeText", border ? "Text Box" : "Text", m, lw);
@@ -195,7 +199,7 @@ public sealed class PdfMarkupWriter : IPdfMarkupWriter
             var inner = rect.Inflate(-lw / 2);
             ops.Append($"1 1 1 rg {Rgb(col)} RG {F(lw)} w {F(inner.Left)} {F(inner.Bottom)} {F(inner.Width)} {F(inner.Height)} re B\n");
         }
-        ops.Append(TextOps(f, box, lines, col));
+        ops.Append(TextOps(f, box, lines, col, SizeOf(m)));
         d.Elements["/AP"] = Appearance(c.Doc, rect, ops.ToString(), FontResources(c.Doc, c.Helv));
         return d;
     }
@@ -205,7 +209,7 @@ public sealed class PdfMarkupWriter : IPdfMarkupWriter
     private static PdfDictionary Callout(Ctx c, PageFrame f, Markup m)
     {
         const double lw = 1, margin = 5.5;
-        var (box, lines) = Layout(m.Box, m.Text);
+        var (box, lines) = Layout(m.Box, m.Text, SizeOf(m));
         var target = m.LeaderTo!.Value;
 
         // Leader start on the box edge facing the target, with a short straight knee (as Bluebeam draws it).
@@ -238,7 +242,7 @@ public sealed class PdfMarkupWriter : IPdfMarkupWriter
         ops.Append(ArrowHead(uKnee, uEnd, 9));
         var inner = tb.Inflate(-lw / 2);
         ops.Append($"1 1 1 rg {F(inner.Left)} {F(inner.Bottom)} {F(inner.Width)} {F(inner.Height)} re B\n");
-        ops.Append(TextOps(f, box, lines, col));
+        ops.Append(TextOps(f, box, lines, col, SizeOf(m)));
         d.Elements["/AP"] = Appearance(c.Doc, rect, ops.ToString(), FontResources(c.Doc, c.Helv));
         return d;
     }
