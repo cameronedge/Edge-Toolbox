@@ -1,0 +1,16 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>Toolbox</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Toolbox.Core\Toolbox.Core.csproj" />
+    <ProjectReference Include="..\Toolbox.Documents\Toolbox.Documents.csproj" />
+    <ProjectReference Include="..\Toolbox.Claude\Toolbox.Claude.csproj" />
+    <ProjectReference Include="..\Toolbox.Tools\Toolbox.Tools.csproj" />
+  </ItemGroup>
+
+</Project>

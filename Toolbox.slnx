@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Toolbox.App/Toolbox.App.csproj" />
+    <Project Path="src/Toolbox.Claude/Toolbox.Claude.csproj" />
+    <Project Path="src/Toolbox.Core/Toolbox.Core.csproj" />
+    <Project Path="src/Toolbox.Documents/Toolbox.Documents.csproj" />
+    <Project Path="src/Toolbox.Tools/Toolbox.Tools.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Toolbox.Tests/Toolbox.Tests.csproj" />
+  </Folder>
+</Solution>

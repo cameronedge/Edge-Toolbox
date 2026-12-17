@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Toolbox.Tools</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Toolbox.Core\Toolbox.Core.csproj" />
+    <ProjectReference Include="..\Toolbox.Documents\Toolbox.Documents.csproj" />
+    <ProjectReference Include="..\Toolbox.Claude\Toolbox.Claude.csproj" />
+  </ItemGroup>
+</Project>
