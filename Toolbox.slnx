@@ -6,6 +6,9 @@
     <Project Path="src/Toolbox.Documents/Toolbox.Documents.csproj" />
     <Project Path="src/Toolbox.Tools/Toolbox.Tools.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/ClaudeSpike/ClaudeSpike.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Toolbox.Tests/Toolbox.Tests.csproj" />
   </Folder>
