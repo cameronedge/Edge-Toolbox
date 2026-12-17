@@ -13,4 +13,6 @@ public interface IDialogService
     /// <summary>Opens the settings dialog. Returns true if settings were saved.</summary>
     bool ShowSettings();
     void ShowMessage(string title, string message);
+    /// <summary>Save-as picker (the caller writes through ISafeFileWriter, so an existing file is archived).</summary>
+    string? SaveFile(string title, string filter, string defaultName);
 }

@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:Toolbox.App.ViewModels"
         xmlns:v="clr-namespace:Toolbox.App.Views"
+        xmlns:adm="clr-namespace:Toolbox.App.ViewModels.Admin"
         Title="Toolbox" Width="1280" Height="820" MinWidth="900" MinHeight="600"
         WindowStartupLocation="CenterScreen"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
@@ -14,6 +15,9 @@
             </ResourceDictionary.MergedDictionaries>
             <DataTemplate DataType="{x:Type vm:ToolPageViewModel}">
                 <v:ToolPageView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type adm:AdminViewModel}">
+                <v:AdminView />
             </DataTemplate>
             <DataTemplate DataType="{x:Type vm:ReviewViewModel}">
                 <v:ReviewView />
@@ -113,7 +117,7 @@
                                                     <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
                                                 </ItemsControl.ItemsPanel>
                                                 <ItemsControl.ItemTemplate>
-                                                    <DataTemplate DataType="{x:Type vm:ToolButtonViewModel}">
+                                                    <DataTemplate DataType="{x:Type vm:RibbonButtonViewModel}">
                                                         <Button Style="{StaticResource RibbonButton}" Command="{Binding Open}"
                                                                 CommandParameter="{Binding}" ToolTip="{Binding Description}"
                                                                 AutomationProperties.Name="{Binding Title}">

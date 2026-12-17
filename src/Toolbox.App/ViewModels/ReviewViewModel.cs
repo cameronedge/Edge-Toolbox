@@ -69,12 +69,51 @@ public sealed partial class ReviewViewModel : ObservableObject
 {
     private readonly TaskCompletionSource<ReviewResult> _tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    private readonly Stack<(DataRow Row, int Column, object Old)> _undo = new();
+    private bool _undoing;
+
     public ReviewViewModel(string gate, IReadOnlyList<ReviewTable> tables)
     {
         Gate = gate;
-        foreach (var t in tables) Tables.Add(new ReviewTableViewModel(t));
+        foreach (var t in tables)
+        {
+            var vm = new ReviewTableViewModel(t);
+            vm.Table.ColumnChanging += OnCellChanging;
+            Tables.Add(vm);
+        }
         SelectedTable = Tables.FirstOrDefault();
         RefreshFlags();
+    }
+
+    /// <summary>Cell edits that Ctrl+Z can take back (newest first). Flag column changes aren't recorded.</summary>
+    public int UndoCount => _undo.Count;
+
+    private void OnCellChanging(object sender, DataColumnChangeEventArgs e)
+    {
+        if (_undoing || e.Column is null || e.Column.ColumnName == ReviewTableViewModel.FlagColumn) return;
+        var old = e.Row.RowState == DataRowState.Detached ? DBNull.Value : e.Row[e.Column];
+        if (Equals(old, e.ProposedValue) || (old is DBNull && e.ProposedValue is "")) return;
+        _undo.Push((e.Row, e.Column.Ordinal, old));
+        UndoCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool CanUndo() => _undo.Count > 0;
+
+    /// <summary>Takes back the last cell edit (skips edits on rows deleted since).</summary>
+    [RelayCommand(CanExecute = nameof(CanUndo))]
+    private void Undo()
+    {
+        while (_undo.Count > 0)
+        {
+            var (row, col, old) = _undo.Pop();
+            if (row.RowState is DataRowState.Deleted or DataRowState.Detached) continue;
+            _undoing = true;
+            try { row[col] = old; }
+            finally { _undoing = false; }
+            SelectedTable = Tables.FirstOrDefault(t => t.Table == row.Table) ?? SelectedTable;
+            break;
+        }
+        UndoCommand.NotifyCanExecuteChanged();
     }
 
     public string Gate { get; }

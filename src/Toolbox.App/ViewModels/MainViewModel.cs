@@ -4,6 +4,7 @@ using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Toolbox.App.Services;
+using Toolbox.App.ViewModels.Admin;
 using Toolbox.Core;
 using Toolbox.Tools;
 
@@ -18,10 +19,11 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ThemeService _theme;
     private readonly ShellContext _shell;
     private readonly IReadOnlyList<ITool> _tools;
+    private readonly AdminServices _admin;
     private bool _suppressRecent;
 
     public MainViewModel(ISettingsStore settingsStore, IKeyStore keys, IProjectContextFactory projects,
-        ThemeService theme, ShellContext shell, ReviewPresenter review, IEnumerable<ITool> tools)
+        ThemeService theme, ShellContext shell, ReviewPresenter review, ToolCatalog tools, AdminServices admin)
     {
         Review = review;
         _settingsStore = settingsStore;
@@ -29,7 +31,8 @@ public sealed partial class MainViewModel : ObservableObject
         _projects = projects;
         _theme = theme;
         _shell = shell;
-        _tools = tools.ToList();
+        _tools = tools.Tools;
+        _admin = admin;
         Settings = settingsStore.Load();
         ThemeName = theme.Current;
         foreach (var p in Settings.RecentProjects) RecentProjects.Add(p);
@@ -45,7 +48,7 @@ public sealed partial class MainViewModel : ObservableObject
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0");
 
     [ObservableProperty] public partial DepartmentViewModel? SelectedDepartment { get; set; }
-    [ObservableProperty] public partial ToolPageViewModel? CurrentPage { get; private set; }
+    [ObservableProperty] public partial ObservableObject? CurrentPage { get; private set; }
     [ObservableProperty] public partial IProjectContext? Project { get; private set; }
     [ObservableProperty] public partial string? SelectedRecent { get; set; }
     [ObservableProperty] public partial bool IsBusy { get; private set; }
@@ -61,14 +64,21 @@ public sealed partial class MainViewModel : ObservableObject
     private void BuildDepartments()
     {
         Departments.Clear();
-        var open = new RelayCommand<ToolButtonViewModel>(b => { if (b is not null) OpenTool(b.Tool); }, _ => !IsBusy);
+        var open = new RelayCommand<RibbonButtonViewModel>(b =>
+        {
+            if (b is ToolButtonViewModel t) OpenTool(t.Tool);
+            else if (b is AdminButtonViewModel a) OpenAdmin(a.Section);
+        }, _ => !IsBusy);
         foreach (var dept in Enum.GetValues<Department>())
         {
             if (dept == Department.Admin && !Settings.IsAdmin) continue;
             var groups = _tools.Where(t => t.Info.Department == dept)
                 .GroupBy(t => t.Info.Group)
-                .Select(g => new ToolGroupViewModel(g.Key, g.Select(t => new ToolButtonViewModel(t, open)).ToList()))
+                .Select(g => new ToolGroupViewModel(g.Key, g.Select(t => (RibbonButtonViewModel)new ToolButtonViewModel(t, open)).ToList()))
                 .ToList();
+            if (dept == Department.Admin)
+                groups.Insert(0, new ToolGroupViewModel("Admin toolbox",
+                    AdminSections.All.Select(s => (RibbonButtonViewModel)new AdminButtonViewModel(s.Name, s.Icon, s.Description, open)).ToList()));
             Departments.Add(new DepartmentViewModel(dept, groups));
         }
         SelectedDepartment = Departments.FirstOrDefault(d => d.Department == Department.Engineering) ?? Departments.FirstOrDefault();
@@ -81,6 +91,14 @@ public sealed partial class MainViewModel : ObservableObject
         page.RunningChanged += (_, running) => IsBusy = running;
         CurrentPage = page;
         _ = page.SetProjectAsync(Project);
+    }
+
+    /// <summary>Opens the Admin page at a section (admins only).</summary>
+    public void OpenAdmin(string section)
+    {
+        if (IsBusy || !Settings.IsAdmin) return;
+        if (CurrentPage is AdminViewModel a) a.Select(section);
+        else CurrentPage = new AdminViewModel(_admin, Project, section);
     }
 
     [RelayCommand]
@@ -118,7 +136,8 @@ public sealed partial class MainViewModel : ObservableObject
         ProjectStatus = Project.Root;
         AddRecent(Project.Root);
         _shell.AdminLog.Record("project.open", Project.Name);
-        if (CurrentPage is not null) await CurrentPage.SetProjectAsync(Project);
+        if (CurrentPage is ToolPageViewModel page) await page.SetProjectAsync(Project);
+        else if (CurrentPage is AdminViewModel admin) CurrentPage = new AdminViewModel(_admin, Project, AdminSections.All[admin.SelectedIndex].Name);
     }
 
     private void AddRecent(string root)
@@ -158,6 +177,7 @@ public sealed partial class MainViewModel : ObservableObject
         var wasAdmin = Settings.IsAdmin;
         Settings = _settingsStore.Load();
         if (wasAdmin != Settings.IsAdmin && !IsBusy) BuildDepartments();
+        if (!Settings.IsAdmin && CurrentPage is AdminViewModel) CurrentPage = null;
         RefreshStatus();
     }
 

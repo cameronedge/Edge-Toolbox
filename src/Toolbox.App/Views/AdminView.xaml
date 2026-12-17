@@ -1,0 +1,254 @@
+<UserControl x:Class="Toolbox.App.Views.AdminView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:adm="clr-namespace:Toolbox.App.ViewModels.Admin"
+             xmlns:core="clr-namespace:Toolbox.Core;assembly=Toolbox.Core">
+    <UserControl.Resources>
+        <Style x:Key="Toolbar" TargetType="WrapPanel">
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+        <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+            <Setter Property="AutoGenerateColumns" Value="False" />
+            <Setter Property="IsReadOnly" Value="True" />
+            <Setter Property="CanUserAddRows" Value="False" />
+            <Setter Property="HeadersVisibility" Value="Column" />
+            <Setter Property="GridLinesVisibility" Value="Horizontal" />
+            <Setter Property="CanUserSortColumns" Value="True" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <DockPanel Margin="0,0,0,8">
+            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" VerticalAlignment="Top"
+                    Command="{Binding DataContext.CloseToolCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                    ToolTip="Close the admin toolbox" AutomationProperties.Name="Close admin toolbox">
+                <TextBlock Text="&#xE711;" Style="{StaticResource IconText}" FontSize="12" />
+            </Button>
+            <TextBlock DockPanel.Dock="Left" Text="&#xE7EF;" Style="{StaticResource IconText}" FontSize="32"
+                       VerticalAlignment="Top" Margin="0,2,14,0" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+            <StackPanel>
+                <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Secondary}" />
+            </StackPanel>
+        </DockPanel>
+
+        <TabControl Grid.Row="1" SelectedIndex="{Binding SelectedIndex}">
+            <!-- ===== Diagnostics ===== -->
+            <TabItem Header="Diagnostics" DataContext="{Binding Diagnostics}">
+                <DockPanel Margin="0,8,0,0">
+                    <WrapPanel DockPanel.Dock="Top" Style="{StaticResource Toolbar}">
+                        <Button Content="Run checks" Command="{Binding RunCommand}" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,8,4" />
+                        <Button Content="Test API connection" Command="{Binding TestConnectionCommand}" Margin="0,0,8,4" />
+                        <Button Content="Export support bundle…" Command="{Binding ExportBundleCommand}" Margin="0,0,8,4"
+                                ToolTip="Settings (no key), diagnostics and app logs. No project documents." />
+                    </WrapPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding Summary}" Style="{StaticResource Secondary}" Margin="0,0,0,4" />
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding ConnectionStatus}" Style="{StaticResource Secondary}" Margin="0,0,0,8" />
+                    <DataGrid ItemsSource="{Binding Results}" AutomationProperties.Name="Diagnostics results">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Result" Width="70" SortMemberPath="Ok">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate DataType="{x:Type core:DiagnosticResult}">
+                                        <Grid>
+                                            <TextBlock Text="PASS" FontWeight="SemiBold" Foreground="{DynamicResource SystemFillColorSuccessBrush}"
+                                                       Visibility="{Binding Ok, Converter={StaticResource VisibleWhen}}" />
+                                            <TextBlock Text="FAIL" FontWeight="SemiBold" Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                                       Visibility="{Binding Ok, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Check" Binding="{Binding Check}" Width="180" />
+                            <DataGridTextColumn Header="Detail" Binding="{Binding Detail}" Width="*">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap" /></Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+
+            <!-- ===== Usage & cost ===== -->
+            <TabItem Header="Usage &amp; cost" DataContext="{Binding Runs}">
+                <DockPanel Margin="0,8,0,0">
+                    <WrapPanel DockPanel.Dock="Top" Style="{StaticResource Toolbar}">
+                        <TextBlock Text="Month" VerticalAlignment="Center" Margin="0,0,8,4" Style="{StaticResource Secondary}" />
+                        <ComboBox ItemsSource="{Binding Months}" SelectedItem="{Binding SelectedMonth}" MinWidth="140" Margin="0,0,16,4"
+                                  AutomationProperties.Name="Month filter" />
+                        <TextBlock Text="Totals per" VerticalAlignment="Center" Margin="0,0,8,4" Style="{StaticResource Secondary}" />
+                        <ComboBox ItemsSource="{Binding Groupings}" SelectedItem="{Binding Grouping}" MinWidth="120" Margin="0,0,16,4"
+                                  AutomationProperties.Name="Group by" />
+                        <Button Content="Refresh" Command="{Binding RefreshCommand}" Margin="0,0,0,4" />
+                    </WrapPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding Sources}" Style="{StaticResource Secondary}" Margin="0,0,0,4" />
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding Total}" FontWeight="SemiBold" Margin="0,8,0,0"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <DataGrid ItemsSource="{Binding UsageRows}" AutomationProperties.Name="Usage totals">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Name" Binding="{Binding Key}" Width="*" MinWidth="160" />
+                            <DataGridTextColumn Header="Runs" Binding="{Binding Runs}" Width="80" />
+                            <DataGridTextColumn Header="Not completed" Binding="{Binding Failed}" Width="120" />
+                            <DataGridTextColumn Header="Cost (USD)" Binding="{Binding CostUsd, StringFormat=$0.00}" Width="110" />
+                            <DataGridTextColumn Header="Tokens" Binding="{Binding Tokens, StringFormat=N0}" Width="120" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+
+            <!-- ===== House rules ===== -->
+            <TabItem Header="House rules" DataContext="{Binding HouseRules}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="0,8,0,0">
+                        <TextBlock Style="{StaticResource Secondary}" Margin="0,0,0,4">
+                            <Run Text="Company standard:" /> <Run Text="{Binding CompanyFileText, Mode=OneWay}" />
+                        </TextBlock>
+                        <TextBlock Style="{StaticResource Secondary}" Margin="0,0,0,8">
+                            <Run Text="Project overrides:" /> <Run Text="{Binding ProjectName, Mode=OneWay}" />
+                            <Run Text=" (tick &quot;Override&quot; to set a project value; everything else follows the company standard)" />
+                        </TextBlock>
+                        <Grid Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="200" />
+                                <ColumnDefinition Width="*" MinWidth="160" />
+                                <ColumnDefinition Width="90" />
+                                <ColumnDefinition Width="*" MinWidth="160" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Rule" FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="1" Text="Company" FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="2" Text="Override" FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="3" Text="This project" FontWeight="SemiBold" />
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding Rows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type adm:HouseRuleRow}">
+                                    <Grid Margin="0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="200" />
+                                            <ColumnDefinition Width="*" MinWidth="160" />
+                                            <ColumnDefinition Width="90" />
+                                            <ColumnDefinition Width="*" MinWidth="160" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                        <CheckBox Grid.Column="1" IsChecked="{Binding CompanyBool}" AutomationProperties.Name="{Binding Name}"
+                                                  Visibility="{Binding IsBool, Converter={StaticResource VisibleWhen}}"
+                                                  IsEnabled="{Binding DataContext.CanSaveCompany, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                        <TextBox Grid.Column="1" Text="{Binding CompanyText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0"
+                                                 AutomationProperties.Name="{Binding Name}"
+                                                 Visibility="{Binding IsText, Converter={StaticResource VisibleWhen}}"
+                                                 IsEnabled="{Binding DataContext.CanSaveCompany, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                        <CheckBox Grid.Column="2" IsChecked="{Binding Overridden}" AutomationProperties.Name="Override for this project"
+                                                  IsEnabled="{Binding DataContext.HasProject, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                        <CheckBox Grid.Column="3" IsChecked="{Binding ProjectBool}"
+                                                  Visibility="{Binding IsBool, Converter={StaticResource VisibleWhen}}"
+                                                  IsEnabled="{Binding Overridden}" />
+                                        <TextBox Grid.Column="3" Text="{Binding ProjectText, UpdateSourceTrigger=PropertyChanged}"
+                                                 Visibility="{Binding IsText, Converter={StaticResource VisibleWhen}}"
+                                                 IsEnabled="{Binding Overridden}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <WrapPanel Margin="0,12,0,4">
+                            <Button Content="Save company standard" Command="{Binding SaveCompanyCommand}" Margin="0,0,8,4"
+                                    IsEnabled="{Binding CanSaveCompany}" Style="{DynamicResource AccentButtonStyle}" />
+                            <Button Content="Save project overrides" Command="{Binding SaveProjectCommand}" Margin="0,0,8,4"
+                                    IsEnabled="{Binding HasProject}" />
+                            <Button Content="Reload" Command="{Binding ReloadCommand}" Margin="0,0,8,4" />
+                        </WrapPanel>
+                        <TextBlock Text="{Binding Status}" Style="{StaticResource Secondary}" Margin="0,0,0,12" />
+                        <TextBlock Text="Recent projects with overrides" Style="{StaticResource SectionHeader}" FontSize="14" />
+                        <DataGrid ItemsSource="{Binding ProjectOverrides}" MaxHeight="220" AutomationProperties.Name="Projects with overrides">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Project" Binding="{Binding Project}" Width="260" />
+                                <DataGridTextColumn Header="Overrides" Binding="{Binding Overrides}" Width="*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ===== Log viewer ===== -->
+            <TabItem Header="Log viewer" DataContext="{Binding Runs}">
+                <DockPanel Margin="0,8,0,0">
+                    <WrapPanel DockPanel.Dock="Top" Style="{StaticResource Toolbar}">
+                        <TextBlock Text="Tool" VerticalAlignment="Center" Margin="0,0,6,4" Style="{StaticResource Secondary}" />
+                        <ComboBox ItemsSource="{Binding Tools}" SelectedItem="{Binding ToolFilter}" MinWidth="150" Margin="0,0,12,4"
+                                  AutomationProperties.Name="Tool filter" />
+                        <TextBlock Text="User" VerticalAlignment="Center" Margin="0,0,6,4" Style="{StaticResource Secondary}" />
+                        <ComboBox ItemsSource="{Binding Users}" SelectedItem="{Binding UserFilter}" MinWidth="120" Margin="0,0,12,4"
+                                  AutomationProperties.Name="User filter" />
+                        <TextBlock Text="Status" VerticalAlignment="Center" Margin="0,0,6,4" Style="{StaticResource Secondary}" />
+                        <ComboBox ItemsSource="{Binding Statuses}" SelectedItem="{Binding StatusFilter}" MinWidth="110" Margin="0,0,12,4"
+                                  AutomationProperties.Name="Status filter" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="From" VerticalAlignment="Center" Margin="0,0,6,4" Style="{StaticResource Secondary}" />
+                            <DatePicker SelectedDate="{Binding FromDate}" Margin="0,0,12,4" AutomationProperties.Name="From date" />
+                            <TextBlock Text="To" VerticalAlignment="Center" Margin="0,0,6,4" Style="{StaticResource Secondary}" />
+                            <DatePicker SelectedDate="{Binding ToDate}" Margin="0,0,12,4" AutomationProperties.Name="To date" />
+                        </StackPanel>
+                        <Button Content="Clear" Command="{Binding ClearFiltersCommand}" Margin="0,0,8,4" />
+                        <Button Content="Refresh" Command="{Binding RefreshCommand}" Margin="0,0,0,4" />
+                    </WrapPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding EventCount}" Style="{StaticResource Secondary}" Margin="0,0,0,8" />
+                    <DataGrid ItemsSource="{Binding Events}" AutomationProperties.Name="Run log">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Started" Binding="{Binding LocalStart, StringFormat='yyyy-MM-dd HH:mm'}" Width="130" />
+                            <DataGridTextColumn Header="Tool" Binding="{Binding Tool}" Width="170" />
+                            <DataGridTextColumn Header="User" Binding="{Binding User}" Width="110" />
+                            <DataGridTextColumn Header="Project" Binding="{Binding Project}" Width="*" MinWidth="140" />
+                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="90" />
+                            <DataGridTextColumn Header="Cost" Binding="{Binding CostUsd, StringFormat=$0.00}" Width="70" />
+                            <DataGridTextColumn Header="Secs" Binding="{Binding DurationSec}" Width="60" />
+                            <DataGridTextColumn Header="Error" Binding="{Binding Error}" Width="*" MinWidth="120" />
+                            <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="80" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+
+            <!-- ===== Library ===== -->
+            <TabItem Header="Library" DataContext="{Binding Library}">
+                <StackPanel Margin="0,8,0,0" MaxWidth="760" HorizontalAlignment="Left">
+                    <TextBlock Style="{StaticResource Secondary}" Margin="0,0,0,8">
+                        <Run Text="Cut sheet library:" /> <Run Text="{Binding LibraryPath, Mode=OneWay}" />
+                    </TextBlock>
+                    <WrapPanel>
+                        <Button Content="Import old cut sheet library…" Command="{Binding ImportOldLibraryCommand}" Margin="0,0,8,4" />
+                        <Button Content="Find AI GEN sheets needing a manufacturer PDF" Command="{Binding FindAiGenSheetsCommand}" Margin="0,0,8,4" />
+                    </WrapPanel>
+                    <TextBlock Text="{Binding Status}" Style="{StaticResource Secondary}" Margin="0,8,0,0" />
+                </StackPanel>
+            </TabItem>
+
+            <!-- ===== Feature flags ===== -->
+            <TabItem Header="Feature flags" DataContext="{Binding Flags}">
+                <Border Style="{StaticResource Card}" Margin="0,8,0,0" VerticalAlignment="Top" MaxWidth="760" HorizontalAlignment="Left">
+                    <StackPanel>
+                        <TextBlock Text="Feature flags and channels" Style="{StaticResource SectionHeader}" />
+                        <TextBlock Style="{StaticResource Secondary}" Margin="0,0,0,8"
+                                   Text="Coming later: which tabs and tools each user sees, and their release channel (dev, beta, stable)." />
+                        <TextBlock Style="{StaticResource Secondary}" Margin="0,0,0,8">
+                            <Run Text="This PC's channel:" /> <Run Text="{Binding Channel, Mode=OneWay}" FontWeight="SemiBold" />
+                        </TextBlock>
+                        <TextBlock Text="Tools in this build" FontWeight="SemiBold" Margin="0,4,0,4"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                        <ItemsControl ItemsSource="{Binding ToolLines}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource Secondary}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

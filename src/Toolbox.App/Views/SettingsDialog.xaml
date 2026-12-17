@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Settings" Width="640" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" UseLayoutRounding="True">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="20">
         <TextBlock Text="Folders" Style="{StaticResource SectionHeader}" />
         <TextBlock Text="Cut sheet library" Style="{StaticResource Secondary}" Margin="0,0,0,4" />
@@ -26,6 +27,18 @@
             <Button x:Name="ClearKeyButton" DockPanel.Dock="Right" Content="Remove key" Margin="8,0,0,0" Click="OnClearKey" />
             <PasswordBox x:Name="KeyBox" AutomationProperties.Name="New API key" />
         </DockPanel>
+        <DockPanel Margin="0,0,0,8">
+            <Button x:Name="TestButton" DockPanel.Dock="Left" Content="Test connection" Click="OnTestConnection"
+                    ToolTip="Sends one tiny request (cheap model, 1 token) with the saved key" />
+            <TextBlock x:Name="TestResult" Margin="12,0,0,0" VerticalAlignment="Center" Style="{StaticResource Secondary}"
+                       AutomationProperties.Name="Connection test result" />
+        </DockPanel>
+        <StackPanel Orientation="Horizontal" Margin="0,4,0,2">
+            <TextBlock Text="Monthly spend cap per key  $" VerticalAlignment="Center" Style="{StaticResource Secondary}" />
+            <TextBox x:Name="CapBox" Width="90" AutomationProperties.Name="Monthly spend cap in dollars" />
+        </StackPanel>
+        <TextBlock x:Name="CapHint" Style="{StaticResource Secondary}" FontSize="12" />
+        <TextBlock x:Name="SpentText" Style="{StaticResource Secondary}" FontSize="12" Margin="0,0,0,16" />
 
         <TextBlock Text="Updates" Style="{StaticResource SectionHeader}" />
         <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
@@ -40,4 +53,5 @@
             <Button Content="Save" MinWidth="90" IsDefault="True" Style="{DynamicResource AccentButtonStyle}" Click="OnSave" />
         </StackPanel>
     </StackPanel>
+    </ScrollViewer>
 </Window>
