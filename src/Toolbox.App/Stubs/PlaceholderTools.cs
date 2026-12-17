@@ -3,7 +3,7 @@ using Toolbox.Tools;
 
 namespace Toolbox.App.Stubs;
 
-/// <summary>Base for the beta-1 Engineering tools until W4's recipes replace them.</summary>
+/// <summary>Stand-in for a beta-1 tool with no real implementation in Toolbox.Tools yet. ToolCatalog drops it once a real ITool with the same Id is found.</summary>
 public abstract class PlaceholderTool : ITool
 {
     public abstract ToolInfo Info { get; }
@@ -20,10 +20,10 @@ public abstract class PlaceholderTool : ITool
         "narrative", "Scope narrative workbook", [".xlsx", ".xlsm"], FolderStandard.Narratives, "*Narrative*.xls*");
 }
 
-public sealed class FinishHardwarePackageTool : PlaceholderTool
+public sealed class FinishHardwarePackagePlaceholder : PlaceholderTool
 {
     public override ToolInfo Info { get; } = new(
-        "finish-hardware-package", Department.Engineering, "Materials", "Finish & Hardware Package",
+        ToolIds.FinishHardwarePackage, Department.Engineering, "Materials", "Finish & Hardware Package",
         "Reads the arch finish schedules, takeoff and narrative into a reviewed Materials / Hardware list, " +
         "then builds the schedule entry DWGs, populates the schedules in CAD and gathers cut sheets. " +
         "CAD stages run only where full AutoCAD is installed.",
@@ -35,20 +35,20 @@ public sealed class FinishHardwarePackageTool : PlaceholderTool
         ]);
 }
 
-public sealed class DoorScheduleTool : PlaceholderTool
+public sealed class DoorSchedulePlaceholder : PlaceholderTool
 {
     public override ToolInfo Info { get; } = new(
-        "door-schedule", Department.Engineering, "Schedules", "Door Schedule",
+        ToolIds.DoorSchedule, Department.Engineering, "Schedules", "Door Schedule",
         "Fills the Edge Door Schedule Template (openings, hardware sets, rough openings, counts) from the " +
         "arch door schedule and hardware sets, with handing read off the enlarged plans.",
         "door", NeedsFullAutoCad: false,
         [ArchSet(), Narrative()]);
 }
 
-public sealed class ShopDrawingReviewTool : PlaceholderTool
+public sealed class ShopDrawingReviewPlaceholder : PlaceholderTool
 {
     public override ToolInfo Info { get; } = new(
-        "shop-drawing-review", Department.Engineering, "Review", "Shop Drawing Review",
+        ToolIds.ShopDrawingReview, Department.Engineering, "Review", "Shop Drawing Review",
         "Checks a shop drawing set against the arch drawings and the scope, and writes a redlined copy with " +
         "editable Bluebeam markups to 3 Internal Redlines.",
         "review", NeedsFullAutoCad: false,
@@ -59,20 +59,20 @@ public sealed class ShopDrawingReviewTool : PlaceholderTool
         ]);
 }
 
-public sealed class WoPackageBuilderTool : PlaceholderTool
+public sealed class WoPackageBuilderPlaceholder : PlaceholderTool
 {
     public override ToolInfo Info { get; } = new(
-        "wo-package-builder", Department.Engineering, "Packages", "WO Package Builder",
+        ToolIds.WoPackageBuilder, Department.Engineering, "Packages", "WO Package Builder",
         "Builds one PDF per work order: a scope cover page from the narrative (with quantities, no pricing) " +
         "followed by only the arch pages that work order references.",
         "package", NeedsFullAutoCad: false,
         [ArchSet(), Narrative()]);
 }
 
-public sealed class DrawingHyperlinkerTool : PlaceholderTool
+public sealed class DrawingHyperlinkerPlaceholder : PlaceholderTool
 {
     public override ToolInfo Info { get; } = new(
-        "drawing-hyperlinker", Department.Engineering, "Packages", "Drawing Hyperlinker",
+        ToolIds.DrawingHyperlinker, Department.Engineering, "Packages", "Drawing Hyperlinker",
         "Adds highlighted, clickable boxes on detail/section/elevation callouts that jump to the exact area " +
         "of the target sheet, within the arch set, the shop set, or across both.",
         "link", NeedsFullAutoCad: false,

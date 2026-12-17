@@ -54,7 +54,11 @@ public class MainWindowTests
             Assert.DoesNotContain(vm.Departments, d => d.Department == Department.Admin);
             var eng = Assert.Single(vm.Departments, d => d.Department == Department.Engineering);
             Assert.Equal(eng, vm.SelectedDepartment);
-            Assert.Equal(6, eng.Groups.Sum(g => g.Tools.Count));
+#if DEBUG
+            Assert.Equal(6, eng.Groups.Sum(g => g.Tools.Count)); // 5 beta-1 tools + Demo
+#else
+            Assert.Equal(5, eng.Groups.Sum(g => g.Tools.Count));
+#endif
             Assert.All(vm.Departments.Where(d => d.Department != Department.Engineering), d => Assert.True(d.IsPlaceholder));
         }
         finally { Directory.Delete(path, true); }

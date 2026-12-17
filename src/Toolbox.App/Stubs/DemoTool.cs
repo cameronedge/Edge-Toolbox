@@ -2,11 +2,13 @@ using Toolbox.Tools;
 
 namespace Toolbox.App.Stubs;
 
+#if DEBUG
+
 /// <summary>Exercises the UI side of the tool contract: Progress, AskAsync, ConfirmAsync, ReviewAsync. Writes nothing.</summary>
 public sealed class DemoTool : ITool
 {
     public ToolInfo Info { get; } = new(
-        "demo", Department.Engineering, "Developer", "Demo Tool",
+        ToolIds.Demo, Department.Engineering, "Developer", "Demo Tool",
         "Walks through progress, a question, a confirmation and a two-table review gate with sample data. " +
         "Writes no files.",
         "demo", NeedsFullAutoCad: false, []);
@@ -79,3 +81,4 @@ public sealed class DemoTool : ITool
     private static Dictionary<string, string> Row(params (string Key, string Value)[] cells) =>
         cells.ToDictionary(c => c.Key, c => c.Value);
 }
+#endif

@@ -3,6 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="clr-namespace:Toolbox.App.ViewModels"
              Background="{DynamicResource SolidBackgroundFillColorBaseBrush}">
+    <UserControl.InputBindings>
+        <!-- While a cell is being typed in, its TextBox handles Ctrl+Z itself; otherwise this undoes the last cell edit. -->
+        <KeyBinding Key="Z" Modifiers="Control" Command="{Binding UndoCommand}" />
+    </UserControl.InputBindings>
     <Grid Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -61,9 +65,18 @@
                                         <TextBlock Text="Delete selected rows" />
                                     </StackPanel>
                                 </Button>
+                                <Button Margin="8,0,0,0" ToolTip="Undo the last cell edit (Ctrl+Z)"
+                                        Command="{Binding DataContext.UndoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE7A7;" Style="{StaticResource IconText}" FontSize="12" Margin="0,0,6,0" />
+                                        <TextBlock Text="Undo" />
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12" Style="{StaticResource Secondary}"
+                                           Text="Click a column header to sort (display only; the approved order is unchanged)." />
                             </StackPanel>
                             <DataGrid x:Name="Grid" ItemsSource="{Binding View}" AutoGenerateColumns="False"
-                                      CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
+                                      CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="True"
                                       SelectionMode="Extended" SelectionUnit="FullRow" HeadersVisibility="All"
                                       GridLinesVisibility="Horizontal" EnableRowVirtualization="True"
                                       Loaded="OnGridLoaded" DataContextChanged="OnGridDataContextChanged"

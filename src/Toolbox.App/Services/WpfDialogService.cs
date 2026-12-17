@@ -7,7 +7,8 @@ using Toolbox.Tools;
 
 namespace Toolbox.App.Services;
 
-public sealed class WpfDialogService(ISettingsStore store, IKeyStore keys, IAdminLog adminLog) : IDialogService
+public sealed class WpfDialogService(ISettingsStore store, IKeyStore keys, IAdminLog adminLog,
+    ConnectionTester tester, CompanySettingsService company) : IDialogService
 {
     private static Window? Owner => Application.Current?.MainWindow is { IsLoaded: true } w ? w : null;
 
@@ -52,11 +53,18 @@ public sealed class WpfDialogService(ISettingsStore store, IKeyStore keys, IAdmi
     }
 
     public bool ShowSettings() =>
-        new SettingsDialog(store, keys, adminLog, this) { Owner = Owner }.ShowDialog() == true;
+        new SettingsDialog(store, keys, adminLog, this, tester, company) { Owner = Owner }.ShowDialog() == true;
 
     public void ShowMessage(string title, string message)
     {
         if (Owner is { } o) MessageBox.Show(o, message, title, MessageBoxButton.OK, MessageBoxImage.Information);
         else MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    public string? SaveFile(string title, string filter, string defaultName)
+    {
+        // No overwrite prompt: the write goes through ISafeFileWriter, which archives an existing file.
+        var dlg = new SaveFileDialog { Title = title, Filter = filter, FileName = defaultName, OverwritePrompt = false };
+        return dlg.ShowDialog(Owner) == true ? dlg.FileName : null;
     }
 }

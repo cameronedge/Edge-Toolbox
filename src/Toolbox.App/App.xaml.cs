@@ -18,7 +18,13 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, a) => WriteCrash(a.ExceptionObject as Exception);
         TaskScheduler.UnobservedTaskException += (_, a) => { WriteCrash(a.Exception); a.SetObserved(); };
 
+#if DEBUG
+        // Developer hook: run against a throwaway settings folder (e.g. to try the Admin tab).
+        var settingsRoot = Environment.GetEnvironmentVariable("TOOLBOX_SETTINGS_ROOT");
+        Services = AppServices.Build(string.IsNullOrWhiteSpace(settingsRoot) ? null : new JsonSettingsStore(settingsRoot));
+#else
         Services = AppServices.Build();
+#endif
         var settings = Services.GetRequiredService<ISettingsStore>().Load();
         Services.GetRequiredService<ThemeService>().Apply(settings.Theme);
 
