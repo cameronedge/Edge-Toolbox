@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
+    <UseWPF>true</UseWPF>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,6 +21,7 @@
     <ProjectReference Include="..\..\src\Toolbox.Documents\Toolbox.Documents.csproj" />
     <ProjectReference Include="..\..\src\Toolbox.Claude\Toolbox.Claude.csproj" />
     <ProjectReference Include="..\..\src\Toolbox.Tools\Toolbox.Tools.csproj" />
+    <ProjectReference Include="..\..\src\Toolbox.App\Toolbox.App.csproj" />
   </ItemGroup>
 
 </Project>
