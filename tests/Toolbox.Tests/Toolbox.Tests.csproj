@@ -14,6 +14,9 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <!-- UseWPF removes the implicit System.IO / System.Net.Http usings; restore them for all tests. -->
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
   </ItemGroup>
 
   <ItemGroup>

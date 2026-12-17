@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
@@ -37,7 +37,7 @@ public partial class App : Application
     {
         WriteCrash(e.Exception);
         MessageBox.Show(MainWindow, "Something went wrong:\n\n" + e.Exception.Message +
-            "\n\nDetails were saved to %LOCALAPPDATA%\\Toolbox\\logs\\crash.log.", "Toolbox",
+            "\n\nDetails were saved to %LOCALAPPDATA%\\EdgeToolbox\\logs\\crash.log.", "Toolbox",
             MessageBoxButton.OK, MessageBoxImage.Error);
         e.Handled = true;
     }
@@ -48,9 +48,9 @@ public partial class App : Application
         if (ex is null) return;
         try
         {
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Toolbox", "logs");
+            var dir = Path.Combine(Toolbox.Core.AppPaths.LocalRoot, "logs");
             Directory.CreateDirectory(dir);
-            File.AppendAllText(Path.Combine(dir, "crash.log"), $"{DateTime.Now:O} {ex}\n\n");
+            File.AppendAllText(Path.Combine(dir, "crash.log"), $"{DateTime.Now:O} {ex}\n\n"); // safe-write-ok: app crash log in %LOCALAPPDATA%\EdgeToolbox\logs, never a project folder
         }
         catch (Exception) { }
     }

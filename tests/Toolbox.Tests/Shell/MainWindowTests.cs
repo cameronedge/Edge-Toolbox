@@ -2,7 +2,7 @@
 using System.Runtime.ExceptionServices;
 using Microsoft.Extensions.DependencyInjection;
 using Toolbox.App;
-using Toolbox.App.Stubs;
+using Toolbox.Core;
 using Toolbox.App.ViewModels;
 using Toolbox.Tools;
 
@@ -24,7 +24,7 @@ public class MainWindowTests
         error?.Throw();
     }
 
-    private static string TempSettings() => Path.Combine(Path.GetTempPath(), $"tbx-settings-{Guid.NewGuid():N}.json");
+    private static string TempSettings() => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"tbx-settings-{Guid.NewGuid():N}")).FullName;
 
     [Fact]
     public void MainWindow_constructs_on_STA_thread()
@@ -34,12 +34,12 @@ public class MainWindowTests
             var path = TempSettings();
             try
             {
-                using var sp = AppServices.Build(new StubSettingsStore(path));
+                using var sp = AppServices.Build(new JsonSettingsStore(path));
                 var window = sp.GetRequiredService<MainWindow>();
                 Assert.NotNull(window.ViewModel);
                 window.Close();
             }
-            finally { File.Delete(path); }
+            finally { Directory.Delete(path, true); }
         });
     }
 
@@ -49,7 +49,7 @@ public class MainWindowTests
         var path = TempSettings();
         try
         {
-            using var sp = AppServices.Build(new StubSettingsStore(path));
+            using var sp = AppServices.Build(new JsonSettingsStore(path));
             var vm = sp.GetRequiredService<MainViewModel>();
             Assert.DoesNotContain(vm.Departments, d => d.Department == Department.Admin);
             var eng = Assert.Single(vm.Departments, d => d.Department == Department.Engineering);
@@ -57,7 +57,7 @@ public class MainWindowTests
             Assert.Equal(6, eng.Groups.Sum(g => g.Tools.Count));
             Assert.All(vm.Departments.Where(d => d.Department != Department.Engineering), d => Assert.True(d.IsPlaceholder));
         }
-        finally { File.Delete(path); }
+        finally { Directory.Delete(path, true); }
     }
 
     [Fact]
@@ -66,11 +66,11 @@ public class MainWindowTests
         var path = TempSettings();
         try
         {
-            var store = new StubSettingsStore(path);
-            store.Save(new Toolbox.Core.AppSettings { IsAdmin = true });
+            var store = new JsonSettingsStore(path);
+            store.Save(new AppSettings { IsAdmin = true });
             using var sp = AppServices.Build(store);
             Assert.Contains(sp.GetRequiredService<MainViewModel>().Departments, d => d.Department == Department.Admin);
         }
-        finally { File.Delete(path); }
+        finally { Directory.Delete(path, true); }
     }
 }

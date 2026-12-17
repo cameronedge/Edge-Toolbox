@@ -7,25 +7,26 @@ using Toolbox.Tools;
 
 namespace Toolbox.App;
 
-/// <summary>
-/// DI composition root. Every Stub* registration below is a placeholder for a service another
-/// worker is building; the manager swaps the real implementation in here.
-/// </summary>
+/// <summary>DI composition root. Core services are the real W2 implementations.</summary>
 public static class AppServices
 {
-    public static ServiceProvider Build(ISettingsStore? settingsStore = null)
+    /// <param name="settingsStore">Tests pass a store rooted in a temp folder.</param>
+    public static ServiceProvider Build(JsonSettingsStore? settingsStore = null)
     {
         var s = new ServiceCollection();
 
-        // ---- Core services (W2) : STUBS ----
-        s.AddSingleton(settingsStore ?? new StubSettingsStore());
-        s.AddSingleton<IKeyStore, StubKeyStore>();
-        s.AddSingleton<IDiagnostics, StubDiagnostics>();
-        s.AddSingleton<IProjectContextFactory, StubProjectContextFactory>();
-        s.AddSingleton<IRunLog, StubRunLog>();
-        s.AddSingleton<IAdminLog, StubAdminLog>();
-        s.AddSingleton<IWorkspace, StubWorkspace>();
-        s.AddSingleton<ISafeFileWriter, StubSafeFileWriter>();
+        // ---- Core services (W2) ----
+        var settings = settingsStore ?? new JsonSettingsStore();
+        s.AddSingleton(settings);
+        s.AddSingleton<ISettingsStore>(settings);
+        s.AddSingleton<IKeyStore>(sp => new CredentialKeyStore(settings));
+        s.AddSingleton<IDiagnostics>(sp => new Diagnostics(settings, sp.GetRequiredService<IKeyStore>()));
+        s.AddSingleton<IHouseRules>(sp => new HouseRulesService(settings));
+        s.AddSingleton<IProjectContextFactory, ProjectContextFactory>();
+        s.AddSingleton<IAdminLog>(sp => new AdminLog(settings));
+        s.AddSingleton<IRunLog>(sp => new RunLog(sp.GetRequiredService<IAdminLog>()));
+        s.AddSingleton<IWorkspace>(sp => new Workspace());
+        s.AddSingleton<ISafeFileWriter>(sp => new SafeFileWriter());
 
         // ---- Tools (W4) : placeholders until the recipes land ----
         s.AddSingleton<ITool, FinishHardwarePackageTool>();

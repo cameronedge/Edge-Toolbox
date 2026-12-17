@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -110,7 +110,7 @@ public sealed partial class ReviewViewModel : ObservableObject
     private void DeleteRows(System.Collections.IList? selected)
     {
         if (selected is null) return;
-        foreach (var rv in selected.OfType<DataRowView>().ToList()) rv.Row.Delete();
+        foreach (var rv in selected.OfType<DataRowView>().ToList()) rv.Row.Delete(); // safe-write-ok: removes an in-memory grid row, not a file
         RefreshFlags();
     }
 
