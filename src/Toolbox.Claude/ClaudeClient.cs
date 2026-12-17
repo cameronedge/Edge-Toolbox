@@ -145,7 +145,9 @@ public sealed class ClaudeClient : IClaudeClient, IDisposable
             MaxTokens = maxTokens,
             System = r.System,
             Messages = [new BetaUserMessageParam { Content = content }],
-            OutputConfig = new BetaOutputConfig { Format = new BetaJsonOutputFormat { Schema = schema } },
+            OutputConfig = string.IsNullOrWhiteSpace(r.Effort)
+                ? new BetaOutputConfig { Format = new BetaJsonOutputFormat { Schema = schema } }
+                : new BetaOutputConfig { Format = new BetaJsonOutputFormat { Schema = schema }, Effort = r.Effort.Trim().ToLowerInvariant() },
         };
         if (r.AllowWebSearch)
             p = p with { Tools = [new BetaToolUnion(new BetaWebSearchTool20260318 { MaxUses = _options.WebSearchMaxUses })] };
@@ -185,7 +187,8 @@ public sealed class ClaudeClient : IClaudeClient, IDisposable
 
     private sealed class UsageTotals
     {
-        public long Input, Output;
+        public long Input, Output, CacheRead, CacheWrite;
+        public int Searches;
         public decimal Cost;
         public string? Model;
 
@@ -195,11 +198,14 @@ public sealed class ClaudeClient : IClaudeClient, IDisposable
             long searches = u.ServerToolUse?.WebSearchRequests ?? 0;
             Input += u.InputTokens + cacheW + cacheR;
             Output += u.OutputTokens;
+            CacheRead += cacheR;
+            CacheWrite += cacheW;
+            Searches += (int)searches;
             Cost += ClaudePriceTable.Cost(model, u.InputTokens, u.OutputTokens, cacheW, cacheR, searches);
             Model = model;
         }
 
-        public ClaudeUsage ToUsage(string requested) => new(Model ?? requested, Input, Output, Cost);
+        public ClaudeUsage ToUsage(string requested) => new(Model ?? requested, Input, Output, Cost, CacheRead, CacheWrite, Searches);
     }
 
     /// <summary>Sees every HTTP attempt (including SDK retries) and reports status codes only.</summary>
