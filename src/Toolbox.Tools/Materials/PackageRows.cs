@@ -300,11 +300,3 @@ public static partial class CutSheetItems
         }).ToList();
 }
 
-/// <summary>
-/// Optional capability: move a project file to its Archive\ folder without writing a replacement (for entry DWGs whose
-/// row was removed). Proposed for ISafeFileWriter; until then the tool uses it only when the writer offers it.
-/// </summary>
-public interface IArchiveOnlyWriter
-{
-    Task<WriteResult> ArchiveAsync(string path, CancellationToken ct = default);
-}

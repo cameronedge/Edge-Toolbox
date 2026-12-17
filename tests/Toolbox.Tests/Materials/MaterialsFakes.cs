@@ -202,8 +202,17 @@ internal sealed class FakeCadRunner : ICadRunner
     }
 }
 
-/// <summary>SafeFileWriter plus the proposed archive-only move (tests only; the real one is a contract proposal).</summary>
-internal sealed class ArchivingWriter : ISafeFileWriter, IArchiveOnlyWriter
+/// <summary>A writer without archive-only support (uses the interface default, which throws NotSupported).</summary>
+internal sealed class NonArchivingWriter : ISafeFileWriter
+{
+    private readonly SafeFileWriter _inner = new();
+    public Task<WriteResult> CommitAsync(string tempFile, string targetPath, CancellationToken ct = default) => _inner.CommitAsync(tempFile, targetPath, ct);
+    public Task<WriteResult> WriteAllBytesAsync(string targetPath, byte[] data, CancellationToken ct = default) => _inner.WriteAllBytesAsync(targetPath, data, ct);
+    public void EnsureFolder(string path) => _inner.EnsureFolder(path);
+}
+
+/// <summary>SafeFileWriter with an archive-only move that records what it archived (tests only).</summary>
+internal sealed class ArchivingWriter : ISafeFileWriter
 {
     private readonly SafeFileWriter _inner = new();
     public List<string> Archived { get; } = [];

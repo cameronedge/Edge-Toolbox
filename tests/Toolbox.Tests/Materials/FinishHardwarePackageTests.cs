@@ -212,7 +212,7 @@ public sealed class FinishHardwarePackageTests(ITestOutputHelper output)
         using var tmp = new TempDir("fhp-rev");
         var root = Path.Combine(tmp.Path, "P");
         var cad = new FakeCadRunner();
-        var writer = archiveCapable ? (ISafeFileWriter)new ArchivingWriter() : new SafeFileWriter();
+        var writer = archiveCapable ? (ISafeFileWriter)new ArchivingWriter() : new NonArchivingWriter();
         var cuts = new FakeCutSheets();
         SeedAssets(root);
         PackageRow[] before =

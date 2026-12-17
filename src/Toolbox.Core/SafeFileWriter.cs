@@ -92,6 +92,16 @@ public sealed class SafeFileWriter : ISafeFileWriter
         }
     }
 
+    public Task<WriteResult> ArchiveAsync(string path, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var target = Path.GetFullPath(path);
+        if (!File.Exists(target)) throw new SafeWriteException($"\"{Path.GetFileName(target)}\" wasn't found, so nothing was archived.");
+        EnsureNotLocked(target);
+        var archivedTo = MoveToArchive(target);
+        return Task.FromResult(new WriteResult(target, archivedTo));
+    }
+
     /// <summary>The archive path an existing file would be moved to now (does not move anything).</summary>
     public string ArchivePathFor(string targetPath)
     {

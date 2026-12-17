@@ -32,6 +32,13 @@ public interface ISafeFileWriter
     Task<WriteResult> WriteAllBytesAsync(string targetPath, byte[] data, CancellationToken ct = default);
     /// <summary>Creates a folder (and parents) if missing.</summary>
     void EnsureFolder(string path);
+    /// <summary>
+    /// Moves an existing project file to its "Archive\" folder WITHOUT writing a replacement
+    /// (e.g. an entry DWG whose row was removed). Never deletes. Throws <see cref="SafeWriteException"/>
+    /// if the file is missing, locked or can't be moved. Result: TargetPath = original path, ArchivedTo = new path.
+    /// </summary>
+    Task<WriteResult> ArchiveAsync(string path, CancellationToken ct = default) =>
+        throw new NotSupportedException("This writer can't archive files on its own.");
 }
 
 public sealed record WriteResult(string TargetPath, string? ArchivedTo);

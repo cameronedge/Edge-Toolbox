@@ -472,13 +472,13 @@ public sealed class FinishHardwarePackageTool(
 
             foreach (var f in stale)
             {
-                if (ctx.Writer is IArchiveOnlyWriter arch)
+                try
                 {
-                    var r = await arch.ArchiveAsync(f, ct);
+                    var r = await ctx.Writer.ArchiveAsync(f, ct);
                     ctx.Log.Output(r);
                     outputs.Add(r);
                 }
-                else
+                catch (NotSupportedException)
                 {
                     var msg = $"\"{Path.GetFileName(f)}\" is no longer on the list; it was left in {label} and left out of the schedule.";
                     ctx.Log.Warning(msg);
