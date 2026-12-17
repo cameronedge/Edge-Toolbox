@@ -17,6 +17,8 @@ public interface IPdfDocument : IDisposable
     IReadOnlyList<PdfWord> Words(int pageIndex);
     /// <summary>Sheet number found in the title block (e.g. "A7.01"), or null.</summary>
     string? SheetNumber(int pageIndex);
+    /// <summary>Parses every page ahead of time (in parallel) so Words/SheetNumber calls are instant.</summary>
+    Task PrefetchAsync(CancellationToken ct = default);
 }
 
 public interface IPdfService
@@ -39,7 +41,8 @@ public sealed record Markup(
     string Author = "Toolbox",
     string ColorHex = "#FF0000",
     (double X, double Y)? LeaderTo = null,
-    IReadOnlyList<(double X, double Y)>? Vertices = null);
+    IReadOnlyList<(double X, double Y)>? Vertices = null,
+    double FontSize = 9);
 
 public interface IPdfMarkupWriter
 {
@@ -55,7 +58,8 @@ public sealed record LinkSpec(
     RectPt TargetArea,
     string? TargetFile = null,      // null = same document; else path relative to the source file
     string HighlightHex = "#2F80ED",
-    string? Tooltip = null);
+    string? Tooltip = null,
+    string HighlightStyle = "companion-square"); // "companion-square" | "link-appearance" | "border-only"
 
 public interface IPdfLinkWriter
 {
@@ -64,7 +68,11 @@ public interface IPdfLinkWriter
 
 public interface IOcrService
 {
-    Task<IReadOnlyList<PdfWord>> ReadAsync(byte[] png, int page, double pxPerPt, CancellationToken ct = default);
+    /// <summary>
+    /// OCR of a page image. If the image shows a region of the page, pass the region's top-left corner
+    /// (points) as <paramref name="origin"/> so word boxes come back in whole-page points.
+    /// </summary>
+    Task<IReadOnlyList<PdfWord>> ReadAsync(byte[] png, int page, double pxPerPt, CancellationToken ct = default, (double X, double Y)? origin = null);
 }
 
 /// <summary>Excel without Excel installed. Reads only allow-listed columns.</summary>

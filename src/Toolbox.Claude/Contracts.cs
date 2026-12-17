@@ -15,9 +15,11 @@ public sealed record ClaudeRequest(
     string Tier = "standard",     // "standard" | "deep" -> model chosen by settings
     int MaxTokens = 8000,
     bool AllowWebSearch = false,
-    bool CacheParts = false);     // prompt-cache the image parts (re-used across steps)
+    bool CacheParts = false,      // prompt-cache the image parts (re-used across steps)
+    string? Effort = null);       // "low" | "medium" | "high" | "xhigh" | "max"; null = model default
 
-public sealed record ClaudeUsage(string Model, long InputTokens, long OutputTokens, decimal CostUsd);
+public sealed record ClaudeUsage(string Model, long InputTokens, long OutputTokens, decimal CostUsd,
+    long CacheReadTokens = 0, long CacheWriteTokens = 0, int WebSearches = 0);
 
 public sealed record ClaudeResult(string Json, ClaudeUsage Usage);
 

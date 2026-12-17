@@ -1,16 +1,33 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <!-- Big arch sets: server GC halves the full-set text scan time (W3 spike 1). -->
+    <ServerGarbageCollector>true</ServerGarbageCollector>
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
     <AssemblyName>Toolbox</AssemblyName>
+    <RootNamespace>Toolbox.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- WPF0001: Fluent ThemeMode API is marked experimental. -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Toolbox.Tests" />
+    <!-- UseWPF drops the implicit System.IO using. -->
+    <Using Include="System.IO" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Toolbox.Core\Toolbox.Core.csproj" />
     <ProjectReference Include="..\Toolbox.Documents\Toolbox.Documents.csproj" />
     <ProjectReference Include="..\Toolbox.Claude\Toolbox.Claude.csproj" />
     <ProjectReference Include="..\Toolbox.Tools\Toolbox.Tools.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
   </ItemGroup>
 
 </Project>

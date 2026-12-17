@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>Toolbox.Tools</RootNamespace>
   </PropertyGroup>
@@ -6,5 +6,12 @@
     <ProjectReference Include="..\Toolbox.Core\Toolbox.Core.csproj" />
     <ProjectReference Include="..\Toolbox.Documents\Toolbox.Documents.csproj" />
     <ProjectReference Include="..\Toolbox.Claude\Toolbox.Claude.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Versioned prompts (Prompts\<id>.v<n>.system.md + .schema.json) and templates ship inside the assembly. -->
+    <EmbeddedResource Include="Prompts\*.system.md" LogicalName="Toolbox.Tools.Prompts.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Prompts\*.schema.json" LogicalName="Toolbox.Tools.Prompts.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Templates\*.xlsx" LogicalName="Toolbox.Tools.Templates.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Materials\typicals.json" LogicalName="Toolbox.Tools.Materials.typicals.json" />
   </ItemGroup>
 </Project>

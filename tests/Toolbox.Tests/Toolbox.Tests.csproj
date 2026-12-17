@@ -1,7 +1,10 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <!-- Big arch sets: server GC halves the full-set text scan time (W3 spike 1). -->
+    <ServerGarbageCollector>true</ServerGarbageCollector>
     <IsPackable>false</IsPackable>
+    <UseWPF>true</UseWPF>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,6 +16,9 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <!-- UseWPF removes the implicit System.IO / System.Net.Http usings; restore them for all tests. -->
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
   </ItemGroup>
 
   <ItemGroup>
@@ -20,6 +26,7 @@
     <ProjectReference Include="..\..\src\Toolbox.Documents\Toolbox.Documents.csproj" />
     <ProjectReference Include="..\..\src\Toolbox.Claude\Toolbox.Claude.csproj" />
     <ProjectReference Include="..\..\src\Toolbox.Tools\Toolbox.Tools.csproj" />
+    <ProjectReference Include="..\..\src\Toolbox.App\Toolbox.App.csproj" />
   </ItemGroup>
 
 </Project>

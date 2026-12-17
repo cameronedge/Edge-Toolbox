@@ -1,0 +1,152 @@
+<UserControl x:Class="Toolbox.App.Views.ToolPageView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Toolbox.App.ViewModels"
+             xmlns:local="clr-namespace:Toolbox.App.Views">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" MinHeight="120" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,12">
+            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" VerticalAlignment="Top"
+                    Command="{Binding DataContext.CloseToolCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                    IsEnabled="{Binding IsRunning, Converter={x:Static local:Inverse.Bool}}"
+                    ToolTip="Close this tool" AutomationProperties.Name="Close tool">
+                <TextBlock Text="&#xE711;" Style="{StaticResource IconText}" FontSize="12" />
+            </Button>
+            <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" Style="{StaticResource IconText}" FontSize="32"
+                       VerticalAlignment="Top" Margin="0,2,14,0" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+            <StackPanel>
+                <TextBlock Text="{Binding Info.Title}" FontSize="22" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                <TextBlock Text="{Binding Info.Description}" Style="{StaticResource Secondary}" MaxWidth="900"
+                           HorizontalAlignment="Left" Margin="0,4,0,0" />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Inputs -->
+        <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,0,0,12"
+                Visibility="{Binding HasInputs, Converter={StaticResource VisibleWhen}}">
+            <StackPanel>
+                <TextBlock Text="Documents" Style="{StaticResource SectionHeader}" />
+                <TextBlock Style="{StaticResource Secondary}" Margin="0,0,0,8" FontSize="12"
+                           Text="Found automatically from the project folders. Check each one, Browse, or drag a file onto its row." />
+                <ItemsControl ItemsSource="{Binding Inputs}" IsEnabled="{Binding IsRunning, Converter={x:Static local:Inverse.Bool}}"
+                             >
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:InputRowViewModel}">
+                            <Border AllowDrop="True" Drop="OnInputDrop" DragOver="OnInputDragOver" Padding="8,6" Margin="0,2"
+                                    CornerRadius="6" BorderThickness="1" Background="Transparent"
+                                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="260" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                        <TextBlock Text="{Binding ExtensionsText}" FontSize="11" Style="{StaticResource Secondary}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding Path}" Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                                   Visibility="{Binding HasPath, Converter={StaticResource VisibleWhen}}" />
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE7BA;" Style="{StaticResource IconText}" FontSize="11" Margin="0,0,4,0"
+                                                       Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                                       Visibility="{Binding IsWarning, Converter={StaticResource VisibleWhen}}" />
+                                            <TextBlock Text="{Binding Status}" FontSize="12" Style="{StaticResource Secondary}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <Button Grid.Column="2" Content="Browse…" Margin="8,0,0,0" Command="{Binding BrowseCommand}" />
+                                    <Button Grid.Column="3" Style="{StaticResource IconButton}" Margin="4,0,0,0"
+                                            Command="{Binding ClearCommand}" ToolTip="Clear"
+                                            Visibility="{Binding HasPath, Converter={StaticResource VisibleWhen}}">
+                                        <TextBlock Text="&#xE711;" Style="{StaticResource IconText}" FontSize="11" />
+                                    </Button>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <!-- Run / Cancel / progress -->
+        <StackPanel Grid.Row="2" Margin="0,0,0,8">
+            <Border Background="{DynamicResource SystemFillColorCautionBackgroundBrush}" CornerRadius="6" Padding="12,8" Margin="0,0,0,8"
+                    Visibility="{Binding IsCadBlocked, Converter={StaticResource VisibleWhen}}">
+                <TextBlock Text="{Binding CadBlockedMessage}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+            </Border>
+            <DockPanel>
+                <Button DockPanel.Dock="Left" Command="{Binding RunCommand}" Style="{DynamicResource AccentButtonStyle}"
+                        MinWidth="110" AutomationProperties.Name="Run">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE768;" Style="{StaticResource IconText}" FontSize="12" Margin="0,0,8,0" />
+                        <TextBlock Text="Run" />
+                    </StackPanel>
+                </Button>
+                <Button DockPanel.Dock="Left" Content="Cancel" Command="{Binding CancelCommand}" MinWidth="90" Margin="8,0,16,0" />
+                <TextBlock DockPanel.Dock="Left" Text="{Binding RunBlockedReason}" VerticalAlignment="Center"
+                           Style="{StaticResource Secondary}" Margin="0,0,16,0"
+                           Visibility="{Binding RunBlockedReason, Converter={StaticResource VisibleWhen}}" />
+                <ProgressBar Height="6" VerticalAlignment="Center" Minimum="0" Maximum="1"
+                             Value="{Binding ProgressValue}" IsIndeterminate="{Binding ProgressIndeterminate}"
+                             Visibility="{Binding IsRunning, Converter={StaticResource VisibleWhen}}" />
+            </DockPanel>
+        </StackPanel>
+
+        <!-- Progress log -->
+        <Border Grid.Row="3" Style="{StaticResource Card}" Padding="4" Margin="0,0,0,12">
+            <ListBox x:Name="LogList" ItemsSource="{Binding Log}" BorderThickness="0" Background="Transparent"
+                     FontFamily="Cascadia Mono, Consolas" FontSize="12.5"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Progress log">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                        <Setter Property="Padding" Value="8,2" />
+                        <Setter Property="MinHeight" Value="0" />
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+
+        <!-- Result -->
+        <Border Grid.Row="4" Style="{StaticResource Card}"
+                Visibility="{Binding ResultSummary, Converter={StaticResource VisibleWhen}}">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                    <TextBlock x:Name="ResultIcon" Style="{StaticResource IconText}" Margin="0,0,8,0" />
+                    <TextBlock Text="Result" Style="{StaticResource SectionHeader}" Margin="0" />
+                </StackPanel>
+                <TextBlock Text="{Binding ResultSummary}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                <ItemsControl ItemsSource="{Binding Outputs}" Margin="0,8,0,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:OutputItem}">
+                            <TextBlock Margin="0,2">
+                                <Hyperlink Command="{Binding DataContext.OpenOutputCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                           CommandParameter="{Binding}" ToolTip="Show in Explorer">
+                                    <Run Text="{Binding FileName, Mode=OneWay}" />
+                                </Hyperlink>
+                                <Run Text="{Binding Detail, Mode=OneWay}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="11" />
+                            </TextBlock>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

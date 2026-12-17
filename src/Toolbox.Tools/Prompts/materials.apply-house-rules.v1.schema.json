@@ -1,0 +1,68 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["materials", "hardware", "omitted", "questions"],
+  "$defs": {
+    "flags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["PLEASE_SPECIFY", "OAK_SPECIES_UNKNOWN", "SCOPE_CONFLICT", "LOW_CONFIDENCE", "DUPLICATE_MARK", "VE_APPLIED", "RULE_CHECK"]
+      }
+    }
+  },
+  "properties": {
+    "materials": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tag", "desc", "flags"],
+        "properties": {
+          "tag": { "type": "string", "minLength": 1 },
+          "desc": { "type": "string", "minLength": 1 },
+          "flags": { "$ref": "#/$defs/flags" }
+        }
+      }
+    },
+    "hardware": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tag", "um", "desc", "flags"],
+        "properties": {
+          "tag": { "type": "string", "minLength": 1 },
+          "um": { "type": "string", "minLength": 1 },
+          "desc": { "type": "string", "minLength": 1 },
+          "flags": { "$ref": "#/$defs/flags" }
+        }
+      }
+    },
+    "omitted": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tag", "reason"],
+        "properties": {
+          "tag": { "type": "string" },
+          "reason": { "type": "string", "enum": ["excluded", "by_others", "ve_removed", "not_millwork"] }
+        }
+      }
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tag", "question", "options"],
+        "properties": {
+          "tag": { "type": "string" },
+          "question": { "type": "string" },
+          "options": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

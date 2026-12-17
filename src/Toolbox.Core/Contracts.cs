@@ -13,6 +13,12 @@ public interface IProjectContext
     IReadOnlyList<string> EnsureStandardFolders();
 }
 
+/// <summary>Opens a project from a folder the user picked (walks up to the project root where it can).</summary>
+public interface IProjectContextFactory
+{
+    IProjectContext Open(string root);
+}
+
 /// <summary>
 /// The ONLY component allowed to write into a project folder.
 /// If the target exists it is first moved to "&lt;folder&gt;\Archive\&lt;name&gt; (archived yyyy-MM-dd HHmm).&lt;ext&gt;".
@@ -26,6 +32,13 @@ public interface ISafeFileWriter
     Task<WriteResult> WriteAllBytesAsync(string targetPath, byte[] data, CancellationToken ct = default);
     /// <summary>Creates a folder (and parents) if missing.</summary>
     void EnsureFolder(string path);
+    /// <summary>
+    /// Moves an existing project file to its "Archive\" folder WITHOUT writing a replacement
+    /// (e.g. an entry DWG whose row was removed). Never deletes. Throws <see cref="SafeWriteException"/>
+    /// if the file is missing, locked or can't be moved. Result: TargetPath = original path, ArchivedTo = new path.
+    /// </summary>
+    Task<WriteResult> ArchiveAsync(string path, CancellationToken ct = default) =>
+        throw new NotSupportedException("This writer can't archive files on its own.");
 }
 
 public sealed record WriteResult(string TargetPath, string? ArchivedTo);
@@ -75,6 +88,8 @@ public sealed class AppSettings
     public List<string> RecentProjects { get; set; } = [];
     public bool IsAdmin { get; set; }
     public Dictionary<string, string> ModelOverrides { get; set; } = [];
+    /// <summary>Which Anthropic key the user runs on: "company" (admin-issued) or "personal".</summary>
+    public string KeySource { get; set; } = "company";
 }
 
 public interface ISettingsStore

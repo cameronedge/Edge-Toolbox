@@ -1,12 +1,200 @@
-﻿<Window x:Class="Toolbox.App.MainWindow"
+<Window x:Class="Toolbox.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:Toolbox.App"
-        mc:Ignorable="d"
-        Title="MainWindow" Height="450" Width="800">
-    <Grid>
+        xmlns:vm="clr-namespace:Toolbox.App.ViewModels"
+        xmlns:v="clr-namespace:Toolbox.App.Views"
+        xmlns:adm="clr-namespace:Toolbox.App.ViewModels.Admin"
+        Title="Toolbox" Width="1280" Height="820" MinWidth="900" MinHeight="600"
+        WindowStartupLocation="CenterScreen"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+    <Window.Resources>
+        <ResourceDictionary>
+            <!-- Also merged in App.xaml; repeated here so the window is self-contained (tests, previews). -->
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Views/Shared.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <DataTemplate DataType="{x:Type vm:ToolPageViewModel}">
+                <v:ToolPageView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type adm:AdminViewModel}">
+                <v:AdminView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:ReviewViewModel}">
+                <v:ReviewView />
+            </DataTemplate>
+        </ResourceDictionary>
+    </Window.Resources>
 
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- ===== Top bar ===== -->
+        <Border Grid.Row="0" Padding="12,8" BorderThickness="0,0,0,1"
+                Background="{DynamicResource LayerFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+            <DockPanel LastChildFill="False">
+                <!-- Placeholder logo -->
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="32" Height="32" CornerRadius="6" Background="{DynamicResource AccentFillColorDefaultBrush}">
+                        <TextBlock Text="&#xE90F;" Style="{StaticResource IconText}"
+                                   Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+                    </Border>
+                    <TextBlock Text="Toolbox" FontSize="18" FontWeight="SemiBold" Margin="10,0,24,0"
+                               VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                </StackPanel>
+
+                <!-- Project picker -->
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Project" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource Secondary}" />
+                    <ComboBox x:Name="ProjectCombo" Width="440" ItemsSource="{Binding RecentProjects}"
+                              SelectedItem="{Binding SelectedRecent}"
+                              IsEnabled="{Binding IsBusy, Converter={x:Static v:Inverse.Bool}}"
+                              ToolTip="Recent projects. The project folder is the one that contains &quot;Drafting&quot;."
+                              AutomationProperties.Name="Recent projects">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Converter={x:Static v:PathParts.Name}}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding}" FontSize="11" Style="{StaticResource Secondary}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Content="Browse…" Margin="8,0,0,0" Command="{Binding BrowseProjectCommand}"
+                            ToolTip="Pick a project folder" />
+                </StackPanel>
+
+                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding OpenSettingsCommand}"
+                        ToolTip="Settings" AutomationProperties.Name="Settings">
+                    <TextBlock Text="&#xE713;" Style="{StaticResource IconText}" />
+                </Button>
+                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding CycleThemeCommand}"
+                        AutomationProperties.Name="Theme" Margin="0,0,4,0">
+                    <Button.ToolTip>
+                        <TextBlock>
+                            <Run Text="Theme:" /> <Run Text="{Binding ThemeName, Mode=OneWay}" /><Run Text=" (click to change)" />
+                        </TextBlock>
+                    </Button.ToolTip>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding ThemeGlyph}" Style="{StaticResource IconText}" />
+                        <TextBlock Text="{Binding ThemeName}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </DockPanel>
+        </Border>
+
+        <!-- ===== Department tabs + ribbon ===== -->
+        <TabControl Grid.Row="1" ItemsSource="{Binding Departments}" SelectedItem="{Binding SelectedDepartment}"
+                    Padding="8,4" Margin="8,4,8,0">
+            <TabControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type vm:DepartmentViewModel}">
+                    <TextBlock Text="{Binding Name}" />
+                </DataTemplate>
+            </TabControl.ItemTemplate>
+            <TabControl.ContentTemplate>
+                <DataTemplate DataType="{x:Type vm:DepartmentViewModel}">
+                    <Grid MinHeight="104">
+                        <!-- Ribbon -->
+                        <ItemsControl ItemsSource="{Binding Groups}"
+                                      Visibility="{Binding IsPlaceholder, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:ToolGroupViewModel}">
+                                    <Border BorderThickness="0,0,1,0" Padding="4,0,8,0" Margin="0,0,8,0"
+                                            BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Bottom" Text="{Binding Name}" HorizontalAlignment="Center"
+                                                       FontSize="12" Margin="0,2,0,0" Style="{StaticResource Secondary}" />
+                                            <ItemsControl ItemsSource="{Binding Tools}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate DataType="{x:Type vm:RibbonButtonViewModel}">
+                                                        <Button Style="{StaticResource RibbonButton}" Command="{Binding Open}"
+                                                                CommandParameter="{Binding}" ToolTip="{Binding Description}"
+                                                                AutomationProperties.Name="{Binding Title}">
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding Glyph}" Style="{StaticResource IconText}" FontSize="26"
+                                                                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                                                <TextBlock Text="{Binding Title}" TextWrapping="Wrap" TextAlignment="Center"
+                                                                           Margin="0,6,0,0" FontSize="12.5" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Coming soon -->
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0"
+                                    Visibility="{Binding IsPlaceholder, Converter={StaticResource VisibleWhen}}">
+                            <TextBlock Text="&#xE823;" Style="{StaticResource IconText}" FontSize="28"
+                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                            <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="Coming soon" FontSize="16" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                <TextBlock Text="{Binding PlaceholderText}" Style="{StaticResource Secondary}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </TabControl.ContentTemplate>
+        </TabControl>
+
+        <!-- ===== Main area ===== -->
+        <Grid Grid.Row="2" Margin="16,12,16,8">
+            <ContentControl Content="{Binding CurrentPage}" Focusable="False" />
+            <Border Style="{StaticResource Card}" VerticalAlignment="Top" MaxWidth="720" HorizontalAlignment="Left"
+                    Visibility="{Binding CurrentPage, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}">
+                <StackPanel>
+                    <TextBlock Text="Welcome" Style="{StaticResource SectionHeader}" FontSize="20" />
+                    <TextBlock Style="{StaticResource Secondary}" Margin="0,0,0,8"
+                               Text="1. Pick a project in the top bar (the folder that contains &quot;Drafting&quot;)." />
+                    <TextBlock Style="{StaticResource Secondary}" Margin="0,0,0,8"
+                               Text="2. Choose a tool from the Engineering tab." />
+                    <TextBlock Style="{StaticResource Secondary}"
+                               Text="3. Confirm the documents it found, then Run. Nothing is ever deleted: replaced files are archived." />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ===== Status bar ===== -->
+        <Border Grid.Row="3" Padding="12,4" BorderThickness="0,1,0,0"
+                Background="{DynamicResource LayerFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Version}" Style="{StaticResource Secondary}" />
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE192;" Style="{StaticResource IconText}" FontSize="12" Margin="0,0,6,0"
+                               Foreground="{DynamicResource SystemFillColorSuccessBrush}"
+                               Visibility="{Binding KeyIsSet, Converter={StaticResource VisibleWhen}}" />
+                    <TextBlock Text="&#xE7BA;" Style="{StaticResource IconText}" FontSize="12" Margin="0,0,6,0"
+                               Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                               Visibility="{Binding KeyIsSet, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
+                    <TextBlock Text="{Binding KeyStatus}" Style="{StaticResource Secondary}" />
+                    <TextBlock Text="  ·  " Style="{StaticResource Secondary}" />
+                    <TextBlock Text="{Binding Channel}" Style="{StaticResource Secondary}" />
+                    <TextBlock Text="  ·  " Style="{StaticResource Secondary}" />
+                    <TextBlock Text="{Binding ProjectStatus}" Style="{StaticResource Secondary}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ===== Review gate overlay (full window) ===== -->
+        <ContentControl Grid.Row="0" Grid.RowSpan="4" Focusable="False"
+                        Content="{Binding Review.Current}"
+                        Visibility="{Binding Review.Current, Converter={StaticResource VisibleWhen}}" />
     </Grid>
 </Window>

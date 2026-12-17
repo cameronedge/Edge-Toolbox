@@ -159,7 +159,7 @@ Output: `Drafting\0 Architecturals\WO Packages\<WO> - <description>.pdf`. Gate: 
 - Logs never contain document text, images or pricing.
 
 ## 8. Privacy and data handling
-- **Pricing is blocked at the reader:** the narrative reader uses a **column allow-list** (WACC: cols A–N of "Workbook Narrative", where N is the quantity/total unit count, and A–B of "Drafting WO Builder"). Other columns are never loaded, sent or logged. PM\Estimates and similar folders are never read by Engineering tools.
+- **Pricing is blocked at the reader:** the narrative reader uses a **column allow-list** (WACC: cols **A–I and K–N** of "Workbook Narrative", where N is the quantity/total unit count; **column J "Total All Bldgs" is dollars and is never read**; and A–B of "Drafting WO Builder"). The reader also refuses to run if an allowed column's title looks like money or the layout has moved. Other columns are never loaded, sent or logged. PM\Estimates and similar folders are never read by Engineering tools.
 - Only what a step needs goes to Claude: page images or tiles and extracted text for the sheets involved.
 - The app has no analytics or telemetry and keeps no cloud copies.
 - The Anthropic API doesn't train on API data. It does keep data for a limited time; only a zero-data-retention agreement removes that. Check this before the EULA is written.
