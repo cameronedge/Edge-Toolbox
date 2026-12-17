@@ -13,6 +13,12 @@ public interface IProjectContext
     IReadOnlyList<string> EnsureStandardFolders();
 }
 
+/// <summary>Opens a project from a folder the user picked (walks up to the project root where it can).</summary>
+public interface IProjectContextFactory
+{
+    IProjectContext Open(string root);
+}
+
 /// <summary>
 /// The ONLY component allowed to write into a project folder.
 /// If the target exists it is first moved to "&lt;folder&gt;\Archive\&lt;name&gt; (archived yyyy-MM-dd HHmm).&lt;ext&gt;".
@@ -75,6 +81,8 @@ public sealed class AppSettings
     public List<string> RecentProjects { get; set; } = [];
     public bool IsAdmin { get; set; }
     public Dictionary<string, string> ModelOverrides { get; set; } = [];
+    /// <summary>Which Anthropic key the user runs on: "company" (admin-issued) or "personal".</summary>
+    public string KeySource { get; set; } = "company";
 }
 
 public interface ISettingsStore

@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "manufacturer", "description", "specifications", "features", "standards", "finishes", "sources"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1 },
+    "manufacturer": { "type": "string" },
+    "description": { "type": "string" },
+    "specifications": {
+      "type": "array",
+      "maxItems": 14,
+      "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "string" } }
+    },
+    "features": { "type": "array", "maxItems": 8, "items": { "type": "string" } },
+    "standards": { "type": "array", "maxItems": 8, "items": { "type": "string" } },
+    "finishes": { "type": "string" },
+    "sources": { "type": "array", "maxItems": 8, "items": { "type": "string" } }
+  }
+}

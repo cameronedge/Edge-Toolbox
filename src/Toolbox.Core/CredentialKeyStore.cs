@@ -7,15 +7,15 @@ namespace Toolbox.Core;
 /// <summary>
 /// Anthropic API key in Windows Credential Manager (generic credential "EdgeToolbox:AnthropicApiKey",
 /// persisted LOCAL_MACHINE = this user on this PC). The key never touches settings or logs.
-/// KeySource ("company" | "personal") is kept in settings.json.
+/// KeySource ("company" | "personal") is <see cref="AppSettings.KeySource"/> in settings.json. Older builds kept it
+/// as an untyped extra under the same JSON name, so existing values load unchanged.
 /// </summary>
 public sealed class CredentialKeyStore : IKeyStore
 {
     public const string DefaultTarget = "EdgeToolbox:AnthropicApiKey";
-    public const string KeySourceSetting = "KeySource";
-    private readonly JsonSettingsStore _settings;
+    private readonly ISettingsStore _settings;
 
-    public CredentialKeyStore(JsonSettingsStore settings, string targetName = DefaultTarget)
+    public CredentialKeyStore(ISettingsStore settings, string targetName = DefaultTarget)
     {
         _settings = settings;
         TargetName = targetName;
@@ -25,13 +25,15 @@ public sealed class CredentialKeyStore : IKeyStore
 
     public string KeySource
     {
-        get => _settings.GetExtra(KeySourceSetting) is "personal" ? "personal" : "company";
+        get => string.Equals(_settings.Load().KeySource?.Trim(), "personal", StringComparison.OrdinalIgnoreCase) ? "personal" : "company";
         set
         {
             var v = value?.Trim().ToLowerInvariant();
             if (v is not ("company" or "personal"))
                 throw new ArgumentException("KeySource must be \"company\" or \"personal\".", nameof(value));
-            _settings.SetExtra(KeySourceSetting, v);
+            var s = _settings.Load();
+            s.KeySource = v;
+            _settings.Save(s);
         }
     }
 

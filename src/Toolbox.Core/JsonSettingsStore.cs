@@ -6,7 +6,7 @@ namespace Toolbox.Core;
 /// <summary>
 /// Per-user settings in %LOCALAPPDATA%\EdgeToolbox\settings.json (root injectable for tests).
 /// Unknown JSON properties are preserved on save, and can be read/written with
-/// <see cref="GetExtra"/>/<see cref="SetExtra"/> (used for KeySource until AppSettings has it).
+/// <see cref="GetExtra"/>/<see cref="SetExtra"/>.
 /// A missing or unreadable file gives the defaults.
 /// </summary>
 public sealed class JsonSettingsStore : ISettingsStore
