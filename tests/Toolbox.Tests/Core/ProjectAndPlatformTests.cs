@@ -101,6 +101,17 @@ public sealed class ProjectAndPlatformTests : IDisposable
         Assert.Equal("personal", new CredentialKeyStore(new JsonSettingsStore(_dir.Path), "x").KeySource);
         Assert.Throws<ArgumentException>(() => store.KeySource = "shared");
         Assert.Throws<ArgumentException>(() => store.SetApiKey("  "));
+        Assert.Equal("personal", new JsonSettingsStore(_dir.Path).Load().KeySource);
+    }
+
+    [Fact]
+    public void KeySource_FromOlderSettingsExtra_CarriesOver()
+    {
+        // P0 builds wrote KeySource as an untyped extra; AppSettings.KeySource reads the same JSON name.
+        var old = new JsonSettingsStore(_dir.Path);
+        old.SetExtra("keysource", "personal");
+        Assert.Equal("personal", new JsonSettingsStore(_dir.Path).Load().KeySource);
+        Assert.Equal("personal", new CredentialKeyStore(new JsonSettingsStore(_dir.Path), "x").KeySource);
     }
 
     [Fact]

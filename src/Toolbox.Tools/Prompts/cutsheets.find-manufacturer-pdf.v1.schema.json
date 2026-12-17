@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["candidates", "notes"],
+  "properties": {
+    "candidates": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["url", "reason", "is_manufacturer", "confidence"],
+        "properties": {
+          "url": { "type": "string", "minLength": 8 },
+          "reason": { "type": "string" },
+          "is_manufacturer": { "type": "boolean" },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      }
+    },
+    "notes": { "type": "string" }
+  }
+}
