@@ -71,6 +71,10 @@ public static class AppServices
         s.AddSingleton(_ => PromptRegistry.Default);
         s.AddSingleton<NarrativeReader>();
 
+        // ---- Cut sheets (W2): constructor needs an HttpClient + options ----
+        s.AddSingleton(_ => CutSheetDownloader.CreateHttpClient());
+        s.AddSingleton(_ => new CutSheetBuilderOptions { LibraryRoot = () => settings.Load().CutSheetLibrary });
+
         // ---- Tools: discovered in Toolbox.Tools; placeholders only for agreed Ids nobody implements yet ----
         var toolTypes = ToolCatalog.Discover<ITool>(typeof(ITool).Assembly).ToList();
 #if DEBUG
