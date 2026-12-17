@@ -12,5 +12,6 @@
     <EmbeddedResource Include="Prompts\*.system.md" LogicalName="Toolbox.Tools.Prompts.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Prompts\*.schema.json" LogicalName="Toolbox.Tools.Prompts.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Templates\*.xlsx" LogicalName="Toolbox.Tools.Templates.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Materials\typicals.json" LogicalName="Toolbox.Tools.Materials.typicals.json" />
   </ItemGroup>
 </Project>
