@@ -11,6 +11,7 @@ public sealed class LazyOcrService : IOcrService
 {
     private readonly Lazy<WindowsOcrService> _inner = new(() => new WindowsOcrService());
 
-    public Task<IReadOnlyList<PdfWord>> ReadAsync(byte[] png, int page, double pxPerPt, CancellationToken ct = default) =>
-        _inner.Value.ReadAsync(png, page, pxPerPt, ct);
+    public Task<IReadOnlyList<PdfWord>> ReadAsync(byte[] png, int page, double pxPerPt, CancellationToken ct = default,
+        (double X, double Y)? origin = null) =>
+        _inner.Value.ReadAsync(png, page, pxPerPt, ct, origin);
 }
