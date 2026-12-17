@@ -1,0 +1,23 @@
+# .NET build output
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+publish/
+Releases/
+
+# Never commit client drawings, project data or secrets
+fixtures/
+*.pdf
+*.dwg
+*.dwt
+*.bak
+*.xlsx
+*.xlsm
+!src/**/Templates/*.xlsx
+!src/**/Templates/*.dwg
+.env
+*.pfx
+appsettings.Local.json
