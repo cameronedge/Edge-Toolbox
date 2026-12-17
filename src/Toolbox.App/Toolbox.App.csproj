@@ -1,6 +1,8 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <!-- Big arch sets: server GC halves the full-set text scan time (W3 spike 1). -->
+    <ServerGarbageCollector>true</ServerGarbageCollector>
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
     <AssemblyName>Toolbox</AssemblyName>
