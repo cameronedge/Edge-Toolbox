@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using Toolbox.App.Services;
+using Toolbox.App.Services.Updates;
 using Toolbox.Core;
 
 namespace Toolbox.App.Views;
@@ -18,29 +19,35 @@ public partial class SettingsDialog : Window
     private readonly ConnectionTester _tester;
     private readonly CompanySettingsService _company;
     private readonly AppSettings _settings;
+    private readonly AdminAccess _access;
+    private readonly IUpdateService _updates;
+    private readonly bool _isAdmin;
     private readonly decimal _cap;
     private bool _clearKey;
 
     public SettingsDialog(ISettingsStore store, IKeyStore keys, IAdminLog adminLog, IDialogService dialogs,
-        ConnectionTester tester, CompanySettingsService company)
+        ConnectionTester tester, CompanySettingsService company, AdminAccess access, IUpdateService updates)
     {
         InitializeComponent();
         _store = store; _keys = keys; _adminLog = adminLog; _dialogs = dialogs; _tester = tester; _company = company;
+        _access = access; _updates = updates;
         _settings = store.Load();
+        _isAdmin = access.IsCurrentUserAdmin();
         LibraryBox.Text = _settings.CutSheetLibrary;
         SharedBox.Text = _settings.CompanySharedFolder ?? "";
         (keys.KeySource == "personal" ? PersonalKey : CompanyKey).IsChecked = true;
-        ChannelBox.ItemsSource = new[] { "dev", "beta", "stable" };
-        ChannelBox.SelectedItem = _settings.Channel;
+        ChannelBox.ItemsSource = UpdateChannels.All;
+        ChannelBox.SelectedItem = UpdateChannels.ToVelopack(_settings.Channel);
         AdminBox.IsChecked = _settings.IsAdmin;
-#if !DEBUG
-        AdminBox.Visibility = Visibility.Collapsed;
-#endif
+        // The local flag only counts without a company folder (or in a developer build): hide it otherwise.
+        if (!access.LocalFlagCounts) AdminBox.Visibility = Visibility.Collapsed;
+        AdminHint.Text = access.Explain();
+        UpdateResult.Text = updates.Last?.Message ?? "";
         MaxHeight = SystemParameters.WorkArea.Height; // 150% scaling on small screens: scroll instead of clipping
         _cap = company.MonthlyCapUsd();
         CapBox.Text = _cap.ToString("0.00", CultureInfo.InvariantCulture);
-        CapBox.IsReadOnly = !_settings.IsAdmin;
-        CapHint.Text = _settings.IsAdmin
+        CapBox.IsReadOnly = !_isAdmin;
+        CapHint.Text = _isAdmin
             ? "Company setting. As an admin you can change it here."
             : "Company setting, set by your admin.";
         SpentText.Text = SpentThisMonth();
@@ -103,10 +110,25 @@ public partial class SettingsDialog : Window
         finally { TestButton.IsEnabled = true; }
     }
 
+    private async void OnCheckUpdates(object sender, RoutedEventArgs e)
+    {
+        CheckUpdatesButton.IsEnabled = false;
+        UpdateResult.Text = "Checking…";
+        try
+        {
+            var r = await _updates.CheckAsync();
+            UpdateResult.Text = r.IsAvailable
+                ? r.Message + ". Close Settings and click the update button at the bottom of the window to install it."
+                : r.Message;
+        }
+        catch (Exception ex) { UpdateResult.Text = "Couldn't check: " + ex.Message; }
+        finally { CheckUpdatesButton.IsEnabled = true; }
+    }
+
     private async void OnSave(object sender, RoutedEventArgs e)
     {
         decimal? newCap = null;
-        if (_settings.IsAdmin)
+        if (_isAdmin)
         {
             if (!decimal.TryParse(CapBox.Text.Trim().TrimStart('$'), NumberStyles.Number, CultureInfo.InvariantCulture, out var cap) || cap <= 0)
             {
@@ -123,6 +145,20 @@ public partial class SettingsDialog : Window
         _settings.Channel = channel;
         _settings.IsAdmin = AdminBox.IsChecked == true;
         _store.Save(_settings);
+
+        // An admin pointing this PC at a company folder with no admin list yet becomes its first admin (no lockout).
+        if (_isAdmin && _settings.CompanySharedFolder is not null)
+        {
+            try
+            {
+                if (await _company.SeedAdminIfMissingAsync(_access.UserName))
+                    _adminLog.Record("admin.admins", detail: "seeded " + _access.UserName);
+            }
+            catch (Exception ex) when (ex is SafeWriteException or IOException or UnauthorizedAccessException)
+            {
+                _dialogs.ShowMessage("Admin list not saved", ex.Message);
+            }
+        }
 
         if (newCap is { } c)
         {

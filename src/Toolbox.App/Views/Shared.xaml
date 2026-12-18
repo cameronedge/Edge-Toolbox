@@ -4,6 +4,7 @@
 
     <v:VisibleWhenConverter x:Key="VisibleWhen" />
     <v:NotEmptyConverter x:Key="NotEmpty" />
+    <v:StepVisibleConverter x:Key="StepVisible" />
 
     <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 

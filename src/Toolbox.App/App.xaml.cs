@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Toolbox.App.Services;
+using Toolbox.App.ViewModels;
 using Toolbox.Core;
 
 namespace Toolbox.App;
@@ -31,6 +32,17 @@ public partial class App : Application
         var window = Services.GetRequiredService<MainWindow>();
         MainWindow = window;
         window.Show();
+
+        // First launch (or the library path is missing): short, skippable setup wizard.
+        if (FirstRunViewModel.ShouldShow(Services.GetRequiredService<JsonSettingsStore>()))
+        {
+            var wizard = new Views.FirstRunWindow(Services.GetRequiredService<FirstRunViewModel>()) { Owner = window };
+            wizard.ShowDialog();
+            window.ViewModel.RefreshAccess();
+        }
+
+        // Update check in the background: shows "Update available: x.y.z" in the status bar if there is one.
+        _ = window.ViewModel.CheckForUpdatesAsync();
     }
 
     protected override void OnExit(ExitEventArgs e)

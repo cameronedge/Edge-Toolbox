@@ -4,6 +4,7 @@ using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Toolbox.App.Services;
+using Toolbox.App.Services.Updates;
 using Toolbox.App.ViewModels.Admin;
 using Toolbox.Core;
 using Toolbox.Tools;
@@ -20,10 +21,13 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ShellContext _shell;
     private readonly IReadOnlyList<ITool> _tools;
     private readonly AdminServices _admin;
+    private readonly AdminAccess _access;
+    private readonly IUpdateService _updates;
     private bool _suppressRecent;
 
     public MainViewModel(ISettingsStore settingsStore, IKeyStore keys, IProjectContextFactory projects,
-        ThemeService theme, ShellContext shell, ReviewPresenter review, ToolCatalog tools, AdminServices admin)
+        ThemeService theme, ShellContext shell, ReviewPresenter review, ToolCatalog tools, AdminServices admin,
+        AdminAccess access, IUpdateService updates)
     {
         Review = review;
         _settingsStore = settingsStore;
@@ -33,7 +37,11 @@ public sealed partial class MainViewModel : ObservableObject
         _shell = shell;
         _tools = tools.Tools;
         _admin = admin;
+        _access = access;
+        _updates = updates;
+        _updates.Checked += (_, r) => ShowUpdate(r);
         Settings = settingsStore.Load();
+        IsAdmin = access.IsCurrentUserAdmin();
         ThemeName = theme.Current;
         foreach (var p in Settings.RecentProjects) RecentProjects.Add(p);
         BuildDepartments();
@@ -41,6 +49,8 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     public AppSettings Settings { get; private set; }
+    /// <summary>Resolved by <see cref="AdminAccess"/> (company admin list; local flag only without a company folder or in DEBUG).</summary>
+    public bool IsAdmin { get; private set; }
     public ReviewPresenter Review { get; }
     public ObservableCollection<string> RecentProjects { get; } = [];
     public ObservableCollection<DepartmentViewModel> Departments { get; } = [];
@@ -69,10 +79,14 @@ public sealed partial class MainViewModel : ObservableObject
             if (b is ToolButtonViewModel t) OpenTool(t.Tool);
             else if (b is AdminButtonViewModel a) OpenAdmin(a.Section);
         }, _ => !IsBusy);
+        IReadOnlySet<string> hidden;
+        try { hidden = IsAdmin ? new HashSet<string>() : _access.HiddenToolsForCurrentUser(); }
+        catch (Exception) { hidden = new HashSet<string>(); }
+        var visible = ToolVisibility.Filter(_tools, t => t.Info.Id, hidden, IsAdmin);
         foreach (var dept in Enum.GetValues<Department>())
         {
-            if (dept == Department.Admin && !Settings.IsAdmin) continue;
-            var groups = _tools.Where(t => t.Info.Department == dept)
+            if (dept == Department.Admin && !IsAdmin) continue;
+            var groups = visible.Where(t => t.Info.Department == dept)
                 .GroupBy(t => t.Info.Group)
                 .Select(g => new ToolGroupViewModel(g.Key, g.Select(t => (RibbonButtonViewModel)new ToolButtonViewModel(t, open)).ToList()))
                 .ToList();
@@ -89,6 +103,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (IsBusy) return;
         var page = new ToolPageViewModel(tool, _shell);
         page.RunningChanged += (_, running) => IsBusy = running;
+        page.SettingsSaved += (_, _) => RefreshAccess();
         CurrentPage = page;
         _ = page.SetProjectAsync(Project);
     }
@@ -96,7 +111,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Opens the Admin page at a section (admins only).</summary>
     public void OpenAdmin(string section)
     {
-        if (IsBusy || !Settings.IsAdmin) return;
+        if (IsBusy || !IsAdmin) return;
         if (CurrentPage is AdminViewModel a) a.Select(section);
         else CurrentPage = new AdminViewModel(_admin, Project, section);
     }
@@ -174,11 +189,68 @@ public sealed partial class MainViewModel : ObservableObject
     private void OpenSettings()
     {
         if (!_shell.Dialogs.ShowSettings()) { RefreshStatus(); return; }
-        var wasAdmin = Settings.IsAdmin;
+        RefreshAccess();
+    }
+
+    /// <summary>Re-reads settings, admin status and tool visibility (after Settings or the setup wizard).</summary>
+    public void RefreshAccess()
+    {
         Settings = _settingsStore.Load();
-        if (wasAdmin != Settings.IsAdmin && !IsBusy) BuildDepartments();
-        if (!Settings.IsAdmin && CurrentPage is AdminViewModel) CurrentPage = null;
+        IsAdmin = _access.IsCurrentUserAdmin();
+        if (!IsBusy) BuildDepartments();
+        if (!IsAdmin && CurrentPage is AdminViewModel) CurrentPage = null;
         RefreshStatus();
+    }
+
+    // ---- Updates ----
+
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(ApplyUpdateCommand))]
+    public partial bool UpdateAvailable { get; private set; }
+    [ObservableProperty] public partial string UpdateText { get; private set; } = "";
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(ApplyUpdateCommand))]
+    public partial bool IsUpdating { get; private set; }
+
+    private void ShowUpdate(UpdateCheckResult r)
+    {
+        UpdateAvailable = r.IsAvailable;
+        UpdateText = r.IsAvailable ? r.Message : "";
+    }
+
+    /// <summary>Startup check: silent unless an update is found.</summary>
+    public async Task CheckForUpdatesAsync()
+    {
+        try { await _updates.CheckAsync(); }
+        catch (Exception) { /* never block startup on the update feed */ }
+    }
+
+    private bool CanApplyUpdate() => UpdateAvailable && !IsUpdating && !IsBusy;
+
+    /// <summary>Downloads the update and restarts into it. Never while a tool is running.</summary>
+    [RelayCommand(CanExecute = nameof(CanApplyUpdate))]
+    private async Task ApplyUpdateAsync()
+    {
+        if (IsBusy)
+        {
+            _shell.Dialogs.ShowMessage("Update", "A tool is running. The update can be installed when it finishes.");
+            return;
+        }
+        IsUpdating = true;
+        IsBusy = true; // no tool can start while the update downloads
+        try
+        {
+            UpdateText = "Downloading update…";
+            await _updates.DownloadAndRestartAsync(new Progress<int>(p => UpdateText = $"Downloading update… {p}%"));
+        }
+        catch (Exception e)
+        {
+            UpdateText = "Update failed";
+            _shell.Dialogs.ShowMessage("Update", "The update couldn't be installed: " + e.Message);
+        }
+        finally
+        {
+            IsBusy = false;
+            IsUpdating = false;
+        }
     }
 
     public void RefreshStatus()
@@ -192,6 +264,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnIsBusyChanged(bool value)
     {
+        ApplyUpdateCommand.NotifyCanExecuteChanged();
         foreach (var d in Departments)
             foreach (var g in d.Groups)
                 foreach (var t in g.Tools) t.Open.NotifyCanExecuteChanged();
