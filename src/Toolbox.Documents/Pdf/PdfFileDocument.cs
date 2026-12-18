@@ -22,7 +22,7 @@ public sealed class PdfFileDocument : IPdfDocument
     private readonly Lazy<WinPdfRenderer> _renderer;
     private bool _disposed;
 
-    private sealed record PageData(PageFrame Frame, IReadOnlyList<SizedWord> Words, string? SheetNumber);
+    private sealed record PageData(PageFrame Frame, IReadOnlyList<SizedWord> Words, string? SheetNumber, IReadOnlyList<PageLine> Lines);
 
     public PdfFileDocument(string path)
     {
@@ -129,6 +129,39 @@ public sealed class PdfFileDocument : IPdfDocument
     public string? SheetNumber(int pageIndex) => Data(pageIndex).SheetNumber;
 
     /// <summary>
+    /// Long straight horizontal/vertical strokes of the page (API frame, top-left points): viewport borders,
+    /// title block frames, grid lines. Only segments at least <see cref="LongLineFraction"/> of the shorter page side.
+    /// Empty for rotated pages.
+    /// </summary>
+    public IReadOnlyList<PageLine> Lines(int pageIndex) => Data(pageIndex).Lines;
+
+    public const double LongLineFraction = 0.12;
+
+    /// <summary>True once the page has been parsed (or loaded from a cache).</summary>
+    public bool IsParsed(int pageIndex) => _pages.ContainsKey(pageIndex);
+
+    /// <summary>Parsed data of a page, for an index cache.</summary>
+    public PageSnapshot Snapshot(int pageIndex)
+    {
+        var d = Data(pageIndex);
+        return new PageSnapshot(d.Frame, d.Words, d.SheetNumber, d.Lines);
+    }
+
+    /// <summary>Loads parsed data from a cache (skips pages already parsed).</summary>
+    public void Restore(int pageIndex, PageSnapshot s)
+    {
+        CheckIndex(pageIndex);
+        _pages.TryAdd(pageIndex, new PageData(s.Frame, s.Words, s.SheetNumber, s.Lines));
+    }
+
+    /// <summary>Replaces a page's words (e.g. with OCR words for a scanned page). Sheet number is re-read.</summary>
+    public void ReplaceWords(int pageIndex, IReadOnlyList<SizedWord> words)
+    {
+        var d = Data(pageIndex);
+        _pages[pageIndex] = d with { Words = words, SheetNumber = d.SheetNumber ?? SheetNumberFinder.Find(words, d.Frame.Width, d.Frame.Height) };
+    }
+
+    /// <summary>
     /// Parses all pages (words + sheet numbers) in parallel, each worker with its own reader,
     /// so later Words/SheetNumber calls are instant. Safe to call more than once.
     /// </summary>
@@ -195,7 +228,53 @@ public sealed class PdfFileDocument : IPdfDocument
             if (size <= 0) size = top - bottom;
             list.Add(new SizedWord(w.Text, new RectPt(left, h - top, right - left, top - bottom), size));
         }
-        return new PageData(frame, list, SheetNumberFinder.Find(list, frame.Width, frame.Height));
+        return new PageData(frame, list, SheetNumberFinder.Find(list, frame.Width, frame.Height), LongLines(page, h));
+    }
+
+    private static IReadOnlyList<PageLine> LongLines(Pig.Page page, double h)
+    {
+        if (page.Rotation.Value % 360 != 0) return [];
+        try
+        {
+            double min = Math.Min(page.Width, page.Height) * LongLineFraction;
+            var list = new List<PageLine>();
+            void Add(double x1, double y1, double x2, double y2)
+            {
+                bool hor = Math.Abs(y1 - y2) < 0.75, ver = Math.Abs(x1 - x2) < 0.75;
+                if (!hor && !ver) return;
+                if (Math.Abs(x1 - x2) + Math.Abs(y1 - y2) < min) return;
+                list.Add(hor
+                    ? new PageLine(Math.Min(x1, x2), h - y1, Math.Max(x1, x2), h - y1)
+                    : new PageLine(x1, h - Math.Max(y1, y2), x1, h - Math.Min(y1, y2)));
+            }
+            foreach (var path in page.Paths)
+            {
+                if (path.IsClipping || !path.IsStroked && !path.IsFilled) continue;
+                foreach (var sub in path)
+                {
+                    UglyToad.PdfPig.Core.PdfPoint? start = null, cur = null;
+                    foreach (var c in sub.Commands)
+                    {
+                        switch (c)
+                        {
+                            case UglyToad.PdfPig.Core.PdfSubpath.Move m: start = cur = m.Location; break;
+                            case UglyToad.PdfPig.Core.PdfSubpath.Line l:
+                                Add(l.From.X, l.From.Y, l.To.X, l.To.Y);
+                                cur = l.To; start ??= l.From; break;
+                            case UglyToad.PdfPig.Core.PdfSubpath.Close:
+                                if (start is { } s && cur is { } e) Add(e.X, e.Y, s.X, s.Y);
+                                cur = start; break;
+                            case UglyToad.PdfPig.Core.PdfSubpath.BezierCurve b: cur = b.EndPoint; break;
+                        }
+                    }
+                }
+            }
+            return list;
+        }
+        catch (Exception)
+        {
+            return [];
+        }
     }
 
     internal static PageFrame FrameOf(Pig.Page page)

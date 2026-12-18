@@ -1,4 +1,4 @@
-using PdfSharp.Pdf;
+﻿using PdfSharp.Pdf;
 using static Toolbox.Documents.Pdf.PdfWriteHelpers;
 
 namespace Toolbox.Documents.Pdf;
@@ -27,6 +27,13 @@ public sealed class PdfLinkWriter : IPdfLinkWriter
     public double FillOpacity { get; init; } = 0.25;
     public double BorderWidth { get; init; } = 1.5;
     public string Author { get; init; } = "Toolbox";
+    /// <summary>
+    /// Remove the links (and highlight squares) an earlier run of this writer added (marked with
+    /// <see cref="MarkerKey"/>) before adding the new ones, so re-linking a set does not stack duplicates.
+    /// </summary>
+    public bool RemoveExisting { get; init; }
+    /// <summary>Private key set on every annotation this writer adds.</summary>
+    public const string MarkerKey = "/ToolboxLink";
 
     private readonly Func<DateTimeOffset> _clock;
     public PdfLinkWriter() : this(() => DateTimeOffset.Now) { }
@@ -40,6 +47,7 @@ public sealed class PdfLinkWriter : IPdfLinkWriter
             var sourceDir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(source)) ?? ".";
             using var doc = OpenModify(source);
             var date = PdfDate(_clock());
+            if (RemoveExisting) RemoveMarked(doc);
             var remoteFrames = new Dictionary<string, List<PageFrame>>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var l in links)
@@ -104,6 +112,7 @@ public sealed class PdfLinkWriter : IPdfLinkWriter
                 bs.Elements.SetName("/Type", "/Border");
                 link.Elements["/BS"] = bs;
                 link.Elements["/A"] = action;
+                link.Elements[MarkerKey] = new PdfBoolean(true);
                 if (!string.IsNullOrEmpty(l.Tooltip)) link.Elements["/Contents"] = Text(l.Tooltip);
                 if (style != LinkHighlightStyle.BorderOnly)
                 {
@@ -150,9 +159,27 @@ public sealed class PdfLinkWriter : IPdfLinkWriter
         bs.Elements.SetName("/Type", "/Border");
         d.Elements["/BS"] = bs;
         d.Elements["/Rect"] = RectArray(doc, rect);
+        d.Elements[MarkerKey] = new PdfBoolean(true);
         var ops = $"/GS0 gs {Rgb(col)} rg {F(rect.Left)} {F(rect.Bottom)} {F(rect.Width)} {F(rect.Height)} re f\n";
         d.Elements["/AP"] = Appearance(doc, rect, ops, AlphaResources(doc, FillOpacity, multiply: false));
         return d;
+    }
+
+    /// <summary>Removes annotations marked with <see cref="MarkerKey"/> from every page. Returns how many.</summary>
+    public static int RemoveMarked(PdfDocument doc)
+    {
+        int removed = 0;
+        foreach (var page in doc.Pages)
+        {
+            var arr = page.Elements.GetArray("/Annots");
+            if (arr is null) continue;
+            for (int i = arr.Elements.Count - 1; i >= 0; i--)
+            {
+                var a = arr.Elements.GetDictionary(i);
+                if (a is not null && a.Elements.ContainsKey(MarkerKey)) { arr.Elements.RemoveAt(i); removed++; }
+            }
+        }
+        return removed;
     }
 
     private static PdfDictionary TwoAlphaResources(PdfDocument doc, double fillAlpha)
@@ -177,9 +204,10 @@ public sealed class PdfLinkWriter : IPdfLinkWriter
         var full = System.IO.Path.GetFullPath(System.IO.Path.Combine(sourceDir, relative));
         if (cache.TryGetValue(full, out var f)) return f;
         if (!File.Exists(full)) throw new FileNotFoundException($"Link target file not found (resolved relative to the source): {full}", full);
-        using var pig = UglyToad.PdfPig.PdfDocument.Open(full, new UglyToad.PdfPig.ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
+        // Page boxes from the page tree: no page content is parsed (a 500-page target opens in well under a second).
+        using var target = new PdfFileDocument(full);
         f = [];
-        for (int i = 1; i <= pig.NumberOfPages; i++) f.Add(PdfFileDocument.FrameOf(pig.GetPage(i)));
+        for (int i = 0; i < target.PageCount; i++) f.Add(target.Frame(i));
         cache[full] = f;
         return f;
     }
