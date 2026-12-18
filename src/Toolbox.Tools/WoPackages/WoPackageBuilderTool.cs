@@ -57,6 +57,7 @@ public sealed class WoPackageBuilderTool : ITool
 
         // 1. Narrative (columns mapped by title, pricing guard first; no pricing is ever read).
         host.Progress("Reading the narrative...", 0.02);
+        ctx.Progress.Working("Reading the narrative");
         NarrativeReadResult narr;
         try { narr = await NarrativeLoader.LoadAsync(ctx, _excel, narrPath, _claude, null, ct).ConfigureAwait(false); }
         catch (NarrativeLayoutException ex) { return Fail(ctx, $"The narrative was not read: {ex.Message}"); }
@@ -69,8 +70,14 @@ public sealed class WoPackageBuilderTool : ITool
         if (doc is PdfFileDocument f)
         {
             int total = doc.PageCount;
-            await f.PrefetchAsync(0, new InlineProgress(n => { if (n % 10 == 0 || n == total) host.Progress($"Reading sheet numbers: page {n} of {total}", 0.05 + 0.55 * n / total); }), ct).ConfigureAwait(false);
+            ctx.Progress.Report("Reading sheet numbers in the arch set", 0, total);
+            await f.PrefetchAsync(0, new InlineProgress(n =>
+            {
+                ctx.Progress.Report("Reading sheet numbers in the arch set", n, total);
+                if (n % 10 == 0 || n == total) host.Progress($"Reading sheet numbers: page {n} of {total}", 0.05 + 0.55 * n / total);
+            }), ct).ConfigureAwait(false);
         }
+        else ctx.Progress.Working("Reading sheet numbers in the arch set");
         var index = await SheetIndex.BuildAsync(doc, ct).ConfigureAwait(false);
         int numbered = index.SheetNumbers.Count(s => s is not null);
         if (numbered == 0) return Fail(ctx, "No sheet numbers were found in the arch set (scanned drawings?). Pick a vector PDF set.");
@@ -136,6 +143,7 @@ public sealed class WoPackageBuilderTool : ITool
             ct.ThrowIfCancellationRequested();
             var p = toBuild[i];
             host.Progress($"Cover page {p.DwgNo}", 0.65 + 0.05 * i / toBuild.Count);
+            ctx.Progress.Report($"Making the cover page for {p.DwgNo}", i, toBuild.Count);
             var cover = Path.Combine(ctx.WorkFolder, $"cover-{i:000}.pdf");
             WoCoverPage.Save(new WoCoverData(project, date, archName, p), cover);
             var temp = Path.Combine(ctx.WorkFolder, $"package-{i:000}.pdf");
@@ -146,7 +154,13 @@ public sealed class WoPackageBuilderTool : ITool
                 $"{p.DwgNo} - {p.Description}"));
         }
         host.Progress("Extracting arch pages...", 0.72);
-        await AssembleAsync(assemblies, n => host.Progress($"Built {n} of {assemblies.Count} packages", 0.72 + 0.2 * n / assemblies.Count), ct).ConfigureAwait(false);
+        ctx.Progress.Report("Building the WO packages", 0, assemblies.Count);
+        await AssembleAsync(assemblies, n =>
+        {
+            ctx.Progress.Report("Building the WO packages", n, assemblies.Count);
+            host.Progress($"Built {n} of {assemblies.Count} packages", 0.72 + 0.2 * n / assemblies.Count);
+        }, ct).ConfigureAwait(false);
+        ctx.Progress.Working("Saving the packages to the project");
 
         var outputs = new List<WriteResult>();
         var dupNames = jobs.GroupBy(j => j.Target, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key).ToList();

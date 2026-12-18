@@ -23,14 +23,15 @@ public partial class SettingsDialog : Window
     private readonly IUpdateService _updates;
     private readonly bool _isAdmin;
     private readonly decimal _cap;
+    private readonly UsageLedger _ledger;
     private bool _clearKey;
 
     public SettingsDialog(ISettingsStore store, IKeyStore keys, IAdminLog adminLog, IDialogService dialogs,
-        ConnectionTester tester, CompanySettingsService company, AdminAccess access, IUpdateService updates)
+        ConnectionTester tester, CompanySettingsService company, AdminAccess access, IUpdateService updates, UsageLedger ledger)
     {
         InitializeComponent();
         _store = store; _keys = keys; _adminLog = adminLog; _dialogs = dialogs; _tester = tester; _company = company;
-        _access = access; _updates = updates;
+        _access = access; _updates = updates; _ledger = ledger;
         _settings = store.Load();
         _isAdmin = access.IsCurrentUserAdmin();
         LibraryBox.Text = _settings.CutSheetLibrary;
@@ -52,6 +53,7 @@ public partial class SettingsDialog : Window
             ? "Company setting. As an admin you can change it here."
             : "Company setting, set by your admin.";
         SpentText.Text = SpentThisMonth();
+        BudgetBox.Text = _settings.MonthlyBudgetUsd is { } budget ? budget.ToString("0.00", CultureInfo.InvariantCulture) : "";
         UpdateKeyState();
     }
 
@@ -59,11 +61,8 @@ public partial class SettingsDialog : Window
     {
         try
         {
-            var month = DateTime.Now.ToString("yyyy-MM", CultureInfo.InvariantCulture);
-            var mine = RunLogReader.Collect(_settings.RecentProjects, _settings.CompanySharedFolder)
-                .Where(r => r.Month == month && string.Equals(r.User, Environment.UserName, StringComparison.OrdinalIgnoreCase))
-                .Sum(r => r.CostUsd);
-            return $"Your Claude use this month (recent projects): ${mine:0.00} of ${_cap:0.00}.";
+            var mine = _ledger.MonthTotal(DateTime.Now);
+            return $"Your Claude use this month: ${mine.ToString("0.00", CultureInfo.InvariantCulture)} of ${_cap.ToString("0.00", CultureInfo.InvariantCulture)}.";
         }
         catch (Exception) { return ""; }
     }
@@ -138,6 +137,13 @@ public partial class SettingsDialog : Window
             }
             if (cap != _cap) newCap = cap;
         }
+        if (!ClaudeBudget.TryParse(BudgetBox.Text, out var budget))
+        {
+            BudgetHint.Text = "Enter the budget in dollars, e.g. 25.00, or leave it empty for no limit.";
+            return;
+        }
+        if (budget != _settings.MonthlyBudgetUsd) _adminLog.Record("settings.monthly-budget", detail: budget is { } bv ? $"${bv:0.00}" : "none");
+        _settings.MonthlyBudgetUsd = budget;
 
         _settings.CutSheetLibrary = LibraryBox.Text.Trim();
         _settings.CompanySharedFolder = string.IsNullOrWhiteSpace(SharedBox.Text) ? null : SharedBox.Text.Trim();

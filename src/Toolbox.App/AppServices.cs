@@ -38,7 +38,9 @@ public static class AppServices
         s.AddSingleton<IHouseRules>(sp => sp.GetRequiredService<HouseRulesService>());
         s.AddSingleton<IProjectContextFactory, ProjectContextFactory>();
         s.AddSingleton<IAdminLog>(sp => new AdminLog(settings));
-        s.AddSingleton<IRunLog>(sp => new RunLog(sp.GetRequiredService<IAdminLog>()));
+        // The user's Claude spend ledger sits next to settings.json (%LOCALAPPDATA%\EdgeToolbox; a temp folder in tests).
+        s.AddSingleton(_ => new UsageLedger(settings.Root));
+        s.AddSingleton<IRunLog>(sp => new RunLog(sp.GetRequiredService<IAdminLog>(), ledger: sp.GetRequiredService<UsageLedger>()));
         s.AddSingleton<IWorkspace>(sp => new Workspace());
         s.AddSingleton<ISafeFileWriter>(sp => new SafeFileWriter());
 
@@ -96,6 +98,14 @@ public static class AppServices
         s.AddSingleton<ReviewPresenter>();
         s.AddSingleton<IReviewPresenter>(sp => sp.GetRequiredService<ReviewPresenter>());
         s.AddSingleton<IDialogService, WpfDialogService>();
+        s.AddSingleton(sp =>
+        {
+            var titles = sp.GetRequiredService<ToolCatalog>().Tools.ToDictionary(t => t.Info.Id, t => t.Info.Title, StringComparer.OrdinalIgnoreCase);
+            return new UsageMeterViewModel(sp.GetRequiredService<UsageLedger>(), settings)
+            {
+                ToolTitle = id => titles.TryGetValue(id, out var t) ? t : id,
+            };
+        });
         s.AddSingleton<ShellContext>();
         s.AddSingleton<AdminServices>();
         s.AddSingleton<MainViewModel>();

@@ -84,6 +84,7 @@ public sealed class CutSheetBuilder : ICutSheetBuilder
             ct.ThrowIfCancellationRequested();
             var it = items[i];
             ctx.Host.Progress($"Finding a cut sheet for {it.Tag}", items.Count == 0 ? null : 0.6 * i / items.Count);
+            ctx.Progress.Report($"Finding a cut sheet for {it.Tag}", i, items.Count);
             plans.Add(await PlanAsync(ctx, it, lib, prior.GetValueOrDefault(it.Tag), work, ct).ConfigureAwait(false));
         }
 
@@ -112,6 +113,7 @@ public sealed class CutSheetBuilder : ICutSheetBuilder
             ct.ThrowIfCancellationRequested();
             var p = buildable[i];
             ctx.Host.Progress($"Building the {p.Item.Tag} sheet", 0.6 + 0.3 * i / Math.Max(1, buildable.Count));
+            ctx.Progress.Report($"Building the {p.Item.Tag} cut sheet", i, buildable.Count);
             try
             {
                 var r = await BuildSheetAsync(ctx, lib, p, project, logo, work, ct).ConfigureAwait(false);
@@ -129,6 +131,7 @@ public sealed class CutSheetBuilder : ICutSheetBuilder
 
         // ---------------- 5. combined submittals + item list ----------------
         ctx.Host.Progress("Combining the submittals", 0.92);
+        ctx.Progress.Working("Combining the submittals");
         foreach (var (name, isMat) in new[] { ("Materials", true), ("Hardware", false) })
         {
             var set = built.Where(b => CutSheetCategories.IsMaterial(b.Plan.Item.Category) == isMat)

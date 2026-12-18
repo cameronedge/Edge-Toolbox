@@ -8,7 +8,8 @@ using Toolbox.Tools;
 namespace Toolbox.App.Services;
 
 public sealed class WpfDialogService(ISettingsStore store, IKeyStore keys, IAdminLog adminLog,
-    ConnectionTester tester, CompanySettingsService company, AdminAccess access, Updates.IUpdateService updates) : IDialogService
+    ConnectionTester tester, CompanySettingsService company, AdminAccess access, Updates.IUpdateService updates,
+    UsageLedger ledger) : IDialogService
 {
     private static Window? Owner => Application.Current?.MainWindow is { IsLoaded: true } w ? w : null;
 
@@ -69,7 +70,7 @@ public sealed class WpfDialogService(ISettingsStore store, IKeyStore keys, IAdmi
     public bool ShowSettings()
     {
         EnsureInteractive("Settings");
-        return new SettingsDialog(store, keys, adminLog, this, tester, company, access, updates) { Owner = Owner }.ShowDialog() == true;
+        return new SettingsDialog(store, keys, adminLog, this, tester, company, access, updates, ledger) { Owner = Owner }.ShowDialog() == true;
     }
 
     public void ShowMessage(string title, string message)

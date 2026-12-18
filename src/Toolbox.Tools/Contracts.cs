@@ -53,6 +53,8 @@ public sealed class ToolRunContext
     public required ISafeFileWriter Writer { get; init; }
     public required string WorkFolder { get; init; }
     public IReadOnlyDictionary<string, string> Options { get; init; } = new Dictionary<string, string>();
+    /// <summary>Structured progress for the progress bar (counts, indeterminate waits). Defaults to a no-op.</summary>
+    public IStepProgress Progress { get; init; } = NullStepProgress.Instance;
 }
 
 public sealed record ToolOutcome(bool Ok, string Summary, IReadOnlyList<WriteResult> Outputs);

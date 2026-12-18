@@ -87,6 +87,7 @@ public sealed class ShopDrawingReviewTool : ITool
         using var shop = _pdf.Open(shopPath);
         using var arch = _pdf.Open(archPath);
         host.Progress($"Reading sheet numbers in {Path.GetFileName(shopPath)}...", 0.02);
+        ctx.Progress.Working("Reading sheet numbers in both sets");
         var shopMap = await SheetMapper.MapAsync(shop, ct).ConfigureAwait(false);
         host.Progress($"Reading sheet numbers on {arch.PageCount} pages of {Path.GetFileName(archPath)}...", 0.05);
         var archMap = await SheetMapper.MapAsync(arch, ct).ConfigureAwait(false);
@@ -123,6 +124,7 @@ public sealed class ShopDrawingReviewTool : ITool
             ct.ThrowIfCancellationRequested();
             var pair = pairs[i];
             host.Progress($"Reviewing {pair.Shop.Label} ({i + 1} of {pairs.Count})...", 0.2 + 0.6 * i / pairs.Count);
+            ctx.Progress.Report($"Claude is reviewing {pair.Shop.Label}", i, pairs.Count);
             try
             {
                 var req = await BuildReviewAsync(shop, arch, pair, linesByPage[pair.Shop.Page], scopeText, images, ct).ConfigureAwait(false);
@@ -135,7 +137,8 @@ public sealed class ShopDrawingReviewTool : ITool
                 ctx.Log.Warning($"Sheet review {i + 1} of {pairs.Count} failed ({ex.GetType().Name}).");
             }
         }
-        ctx.Log.Gate("reviewed", $"{pairs.Count - failed} sheets ok, {failed} failed, {findings.Count} findings, " +
+        ctx.Progress.Report("Reviewed the shop sheets", pairs.Count, pairs.Count);
+        ctx.Log.Gate("reviewed", $"{pairs.Count - failed} sheets ok,{failed} failed, {findings.Count} findings, " +
                                  $"{images.Renders} renders, {images.CacheHits} cached images");
         if (failed == pairs.Count)
             return Fail(ctx, "Claude could not review any sheet (check the API key and the connection on the Settings page). Nothing was written.");
@@ -160,6 +163,7 @@ public sealed class ShopDrawingReviewTool : ITool
 
         // ---- 5. redline ----
         host.Progress("Writing the redline...", 0.86);
+        ctx.Progress.Working("Writing the redline");
         var date = _clock();
         var target = Path.Combine(ctx.Project.PathOf(FolderStandard.InternalRedlines),
             $"{Path.GetFileNameWithoutExtension(shopPath)} - REDLINE {date:yyyy-MM-dd}.pdf");
@@ -250,6 +254,7 @@ public sealed class ShopDrawingReviewTool : ITool
         PageImages images, CancellationToken ct)
     {
         ctx.Host.Progress("Pairing shop sheets with arch sheets...", 0.15);
+        ctx.Progress.Working("Claude is pairing shop sheets with arch sheets");
         var thumbs = new List<LabelledImage>();
         foreach (var s in selected.Take(40))
             thumbs.Add(await images.WholeAsync(shop, s.Page, $"shop p{s.Page + 1} {s.Label}", PageImages.ThumbWidthPx, false, ct).ConfigureAwait(false));

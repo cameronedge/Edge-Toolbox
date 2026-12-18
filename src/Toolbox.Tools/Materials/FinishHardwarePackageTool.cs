@@ -116,6 +116,7 @@ public sealed class FinishHardwarePackageTool(
         // ---- 7. workbook ----
         ct.ThrowIfCancellationRequested();
         ctx.Host.Progress("Writing the materials workbook...", 0.65);
+        ctx.Progress.Working("Writing the materials workbook");
         var temp = Path.Combine(ctx.WorkFolder, $"materials-{Guid.NewGuid():N}.xlsx");
         using (var template = MaterialsPrompts.OpenTemplate())
             new MaterialsWorkbookWriter().Write(template, MaterialsReview.ToList(approved), rules, temp);
@@ -156,6 +157,7 @@ public sealed class FinishHardwarePackageTool(
         {
             ctx.Log.Gate("cutsheets", "yes");
             ctx.Host.Progress($"Gathering cut sheets for {cutRows.Count} item(s)...", 0.9);
+            ctx.Progress.Working($"Gathering cut sheets for {cutRows.Count} items");
             var res = await cutSheets.BuildAsync(ctx, CutSheetItems.Build(cutRows), ctx.Project.Name, ct);
             outputs.AddRange(res.Outputs);
             notes.Add($"Cut sheets: {res.FromLibrary.Count} from the library, {res.Downloaded.Count} downloaded, " +
@@ -202,6 +204,7 @@ public sealed class FinishHardwarePackageTool(
 
         // ---- 1. intake ----
         ctx.Host.Progress("Reading the PDF to find the finish schedule sheets...", 0.02);
+        ctx.Progress.Working("Reading the PDF to find the finish schedule sheets");
         using var doc = pdf.Open(pdfPath);
         var candidates = FinishSheetFinder.FindScheduleSheets(doc, ct);
         var sheetTable = new ReviewTable
@@ -242,6 +245,7 @@ public sealed class FinishHardwarePackageTool(
             ct.ThrowIfCancellationRequested();
             var (page, name) = chosen[i];
             ctx.Host.Progress($"Reading the {name} schedule at high resolution ({i + 1} of {chosen.Count})...", 0.15 + 0.25 * i / chosen.Count);
+            ctx.Progress.Report($"Reading the {name} finish schedule", i, chosen.Count);
             var tiles = await ScheduleTiler.RenderTilesAsync(doc, page, name, ct: ct);
             var res = await AskAsync(ctx, MaterialsPrompts.ExtractFinishSchedule(tiles, name, _prompts), ct);
             var ex = MaterialsPrompts.ParseExtraction(res.Json);
@@ -254,6 +258,7 @@ public sealed class FinishHardwarePackageTool(
             .GroupBy(r => r.Mark.Trim().ToUpperInvariant())
             .Select(g => g.OrderByDescending(r => r.Confidence).First() with { Mark = g.Key })
             .ToList();
+        ctx.Progress.Report("Read the finish schedules", chosen.Count, chosen.Count);
         ctx.Host.Progress($"Read {merged.Count} schedule marks.", 0.4);
 
         if (state.AllInScope)
@@ -277,6 +282,7 @@ public sealed class FinishHardwarePackageTool(
         ct.ThrowIfCancellationRequested();
         var extraction = new FinishScheduleExtraction(string.Join(",", chosen.Select(c => c.Name)), merged, reviewerNotes);
         ctx.Host.Progress("Applying Edge house rules...", 0.45);
+        ctx.Progress.Working("Claude is applying Edge house rules");
         var ruled = MaterialsPrompts.ParseHouseRules((await AskAsync(ctx, MaterialsPrompts.ApplyHouseRules(extraction, scope, rules, _prompts), ct)).Json);
         if (ruled.Questions.Count > 0)
         {
@@ -294,6 +300,7 @@ public sealed class FinishHardwarePackageTool(
             if (scope.Answers.Count > 0)
             {
                 ctx.Host.Progress("Applying your answers...", 0.5);
+                ctx.Progress.Working("Claude is applying your answers");
                 ruled = MaterialsPrompts.ParseHouseRules((await AskAsync(ctx, MaterialsPrompts.ApplyHouseRules(extraction, scope, rules, _prompts), ct)).Json);
             }
         }
@@ -345,6 +352,7 @@ public sealed class FinishHardwarePackageTool(
         }
 
         ctx.Host.Progress("Reading the takeoff scope (in scope, VE, excluded)...", 0.1);
+        ctx.Progress.Working("Claude is reading the takeoff scope");
         var res = await AskAsync(ctx, ScopePrompts.ReadTakeoffScope(images, text.ToString(), _prompts), ct);
         var scope = ScopePrompts.Parse(res.Json);
         foreach (var n in scope.Notes) ctx.Log.Warning("scope note: " + n);
@@ -466,6 +474,7 @@ public sealed class FinishHardwarePackageTool(
                     continue;
                 }
                 ctx.Host.Progress($"AutoCAD: building {build.Count} {label.ToLowerInvariant()} entry DWG(s)...", kind == PackageKind.Material ? 0.75 : 0.8);
+                ctx.Progress.Working($"AutoCAD is building {build.Count} {label.ToLowerInvariant()} entry drawings");
                 var work = Path.Combine(ctx.WorkFolder, "cad-entries-" + label);
                 var batch = await entryWriter.WriteAsync(sk, build.Select(r => r.ToEntryRow()).ToList(), template, work, ct);
                 foreach (var f in batch.Files)
@@ -507,6 +516,7 @@ public sealed class FinishHardwarePackageTool(
             var staleSet = new HashSet<string>(stale, StringComparer.OrdinalIgnoreCase);
             var entries = SchedulePopulator.EntryFiles(folder).Where(f => !staleSet.Contains(f)).ToList();
             ctx.Host.Progress($"AutoCAD: placing {entries.Count} XREFs in {Path.GetFileName(schedule)}...", kind == PackageKind.Material ? 0.82 : 0.86);
+            ctx.Progress.Working($"AutoCAD is placing {entries.Count} XREFs in {Path.GetFileName(schedule)}");
             var pop = await populator.PopulateAsync(sk, assets, Path.Combine(ctx.WorkFolder, "cad-populate-" + label), entries, ct);
             foreach (var w in pop.Warnings) ctx.Log.Warning(w);
             if (!pop.AllOk)

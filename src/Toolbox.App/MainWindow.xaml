@@ -252,6 +252,117 @@
                              Visibility="{Binding KeyIsSet, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
                     <TextBlock Text="{Binding KeyStatus}" Style="{StaticResource StatusText}" />
                     <Border Style="{StaticResource StatusDivider}" />
+                    <!-- Claude spend this month; click for the breakdown -->
+                    <Button x:Name="UsageMeterButton" Style="{StaticResource ChromeButton}" Height="20" Padding="6,0" Margin="-6,0"
+                            Command="{Binding Usage.OpenCommand}" ToolTip="{Binding Usage.Detail}"
+                            AutomationProperties.Name="Claude spend this month">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="7" Height="7" Margin="0,0,6,0" VerticalAlignment="Center">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Usage.IsWarning}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                                <Setter Property="Fill" Value="{DynamicResource Tb.MeterWarnBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Usage.IsOver}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                                <Setter Property="Fill" Value="{DynamicResource Tb.MeterOverBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Text="{Binding Usage.Text}" FontSize="12" VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource Tb.ChromeSubtleTextBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Usage.IsWarning}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource Tb.MeterWarnBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Usage.IsOver}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource Tb.MeterOverBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Button>
+                    <Popup IsOpen="{Binding Usage.IsOpen, Mode=TwoWay}" StaysOpen="False" PlacementTarget="{Binding ElementName=UsageMeterButton}"
+                           Placement="Top" VerticalOffset="-6" AllowsTransparency="True" PopupAnimation="Fade">
+                        <Border Style="{StaticResource Panel}" Width="420" DataContext="{Binding Usage}" Margin="0,0,0,4">
+                            <StackPanel>
+                                <Border Style="{StaticResource PanelHeader}">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding MonthTitle}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE9D2;" Style="{StaticResource IconText}" FontSize="14" Margin="0,0,8,0" Foreground="{DynamicResource Tb.IconBrush}" />
+                                            <TextBlock Text="Claude use" Style="{StaticResource PanelHeaderText}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <StackPanel Margin="12,8,12,12" Grid.IsSharedSizeScope="True">
+                                    <TextBlock Text="{Binding Text}" FontWeight="SemiBold" Foreground="{DynamicResource Tb.TextBrush}" />
+                                    <TextBlock Text="{Binding Detail}" Style="{StaticResource Caption}" Margin="0,2,0,0" />
+                                    <TextBlock Text="Claude API cost only, from runs on this PC." Style="{StaticResource Caption}" />
+
+                                    <TextBlock Text="This month by tool" Style="{StaticResource FieldLabel}" FontWeight="SemiBold" Margin="0,12,0,4" />
+                                    <TextBlock Text="No Claude runs this month yet." Style="{StaticResource Caption}"
+                                               Visibility="{Binding ByTool.Count, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
+                                    <ItemsControl ItemsSource="{Binding ByTool}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:UsageToolRow}">
+                                                <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Tb.GridLineBrush}" Padding="0,3">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" SharedSizeGroup="UsageRuns" />
+                                                            <ColumnDefinition Width="Auto" SharedSizeGroup="UsageCost" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="{Binding Tool}" Foreground="{DynamicResource Tb.TextBrush}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding Runs}" Style="{StaticResource Caption}" Margin="12,0" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="2" Text="{Binding Cost}" Foreground="{DynamicResource Tb.TextBrush}" HorizontalAlignment="Right" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <TextBlock Text="Last 10 runs" Style="{StaticResource FieldLabel}" FontWeight="SemiBold" Margin="0,12,0,4"
+                                               Visibility="{Binding HasRuns, Converter={StaticResource VisibleWhen}}" />
+                                    <ItemsControl ItemsSource="{Binding RecentRuns}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:UsageRunRow}">
+                                                <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Tb.GridLineBrush}" Padding="0,3">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" SharedSizeGroup="UsageCost" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Tool}" Foreground="{DynamicResource Tb.TextBrush}" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
+                                                                <Run Text="{Binding Project, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding When, Mode=OneWay}" />
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Cost}" Foreground="{DynamicResource Tb.TextBrush}" HorizontalAlignment="Right" />
+                                                            <TextBlock Text="Failed" FontSize="11" HorizontalAlignment="Right" Foreground="{DynamicResource Tb.ErrorBrush}"
+                                                                       Visibility="{Binding Failed, Converter={StaticResource VisibleWhen}}" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </Popup>
+                    <Border Style="{StaticResource StatusDivider}" />
                     <TextBlock Text="&#xE8B7;" Style="{StaticResource IconText}" FontSize="12" Margin="0,0,6,0"
                                Foreground="{DynamicResource Tb.ChromeSubtleTextBrush}" />
                     <TextBlock Text="{Binding ProjectStatus}" Style="{StaticResource StatusText}" TextTrimming="CharacterEllipsis" MaxWidth="560" />

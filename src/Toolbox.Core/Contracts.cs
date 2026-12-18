@@ -94,6 +94,8 @@ public sealed class AppSettings
     public Dictionary<string, string> ModelOverrides { get; set; } = [];
     /// <summary>Which Anthropic key the user runs on: "company" (admin-issued) or "personal".</summary>
     public string KeySource { get; set; } = "company";
+    /// <summary>The user's own monthly Claude budget in dollars; null = no limit.</summary>
+    public decimal? MonthlyBudgetUsd { get; set; }
 }
 
 public interface ISettingsStore
