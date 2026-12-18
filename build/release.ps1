@@ -11,7 +11,7 @@
 .NOTES
   - beta = x.y.z-beta.n, built from dev (or beta); stable = x.y.z, built from main.
   - Refuses a dirty git tree or the wrong branch. Runs the build and the full tests first.
-  - Feed: <FeedRoot>\<channel>\ (default Z:\Shared\Edge\Engineering\Drafting and Engineering\Toolbox\Releases).
+  - Feed: <FeedRoot>\<channel>\ (default Z:\Shared\Edge\Engineering\Drafting and Engineering\Special Projects\Toolbox\Releases).
     It holds Setup.exe (first install), the full and delta packages, and releases.<channel>.json.
   - Creates the git tag vX.Y.Z locally; prints the push command. Never pushes.
   - -GitHubRelease also creates a GitHub Release (needs gh and the pushed tag). Off by default; nothing is uploaded otherwise.
@@ -23,7 +23,7 @@ param(
     [Parameter(Mandatory)][ValidateSet('beta', 'stable')][string]$Channel,
     [string]$Notes,
     [string]$NotesFile,
-    [string]$FeedRoot = 'Z:\Shared\Edge\Engineering\Drafting and Engineering\Toolbox\Releases',
+    [string]$FeedRoot = 'Z:\Shared\Edge\Engineering\Drafting and Engineering\Special Projects\Toolbox\Releases',
     [switch]$GitHubRelease,
     [switch]$Rehearsal,
     [switch]$SkipTests,

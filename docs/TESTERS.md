@@ -4,7 +4,7 @@ Thanks for trying Toolbox. This is an early test build, so expect rough edges. P
 
 ## 1. Install once, then updates arrive by themselves
 
-1. Run **EdgeToolbox.App-beta-Setup.exe**. The admin sends it, or it's in `Z:\Shared\Edge\Engineering\Drafting and Engineering\Toolbox\Releases\beta`.
+1. Run **EdgeToolbox.App-beta-Setup.exe**. The admin sends it, or it's in `Z:\Shared\Edge\Engineering\Drafting and Engineering\Special Projects\Toolbox\Releases\beta`.
    - It installs just for you: no admin rights, no .NET install. Toolbox starts, and it's in the Start menu.
    - If Windows SmartScreen says "Windows protected your PC", click **More info**, then **Run anyway**. The test build isn't signed yet.
 2. You never reinstall.

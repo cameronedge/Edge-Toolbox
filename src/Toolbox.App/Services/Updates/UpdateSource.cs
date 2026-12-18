@@ -15,7 +15,7 @@ public sealed record UpdateSourceConfig(string Kind, string? Location)
     public const string DefaultGitHubRepo = "https://github.com/cameronedge/Edge-Toolbox";
 
     /// <summary>The company release folder (channel subfolders beta\ and stable\ inside).</summary>
-    public const string DefaultFolder = @"Z:\Shared\Edge\Engineering\Drafting and Engineering\Toolbox\Releases";
+    public const string DefaultFolder = @"Z:\Shared\Edge\Engineering\Drafting and Engineering\Special Projects\Toolbox\Releases";
 
     public static UpdateSourceConfig Default { get; } = new(Folder, DefaultFolder);
 }

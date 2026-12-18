@@ -5,7 +5,7 @@ Users install once with Setup.exe. Every later version reaches them by itself: n
 ## How updates reach users
 
 - **Feed:** the company release folder, one subfolder per channel:
-  `Z:\Shared\Edge\Engineering\Drafting and Engineering\Toolbox\Releases\beta\` and `...\stable\`.
+  `Z:\Shared\Edge\Engineering\Drafting and Engineering\Special Projects\Toolbox\Releases\beta\` and `...\stable\`.
   You can change the folder in Admin > Feature flags > Updates (saved to company settings). GitHub Releases is an admin-only alternative; it needs a token on every PC.
 - **App:**
   - checks at start and every 4 hours, and downloads the new version (usually a small delta) in the background;
