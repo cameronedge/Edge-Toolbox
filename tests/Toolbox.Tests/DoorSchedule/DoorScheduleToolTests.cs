@@ -71,6 +71,11 @@ public sealed class DoorScheduleToolTests(ITestOutputHelper output)
         Assert.Contains(".xlsx", info.Inputs.Single(i => i.Key == DoorScheduleTool.InputScope).Extensions);
         foreach (var id in new[] { DoorPrompts.ExtractDoorsId, DoorPrompts.ExtractSetsId, DoorPrompts.HandingId, DoorPrompts.ScopeId })
             Assert.Equal("1", Toolbox.Tools.Prompts.PromptRegistry.Default.Get(id, "1").Version);
+        // v2 (live Golden Hotel run): connector openings are pairs; no wasted cache writes on the extractions.
+        var reg = Toolbox.Tools.Prompts.PromptRegistry.Default;
+        Assert.Contains("room-connector", reg.Get(DoorPrompts.ExtractDoorsId, DoorPrompts.ExtractVersion).System);
+        Assert.Contains("Comm. Pair", reg.Get(DoorPrompts.HandingId, DoorPrompts.HandingVersion).System);
+        Assert.False(reg.Get(DoorPrompts.ExtractSetsId, DoorPrompts.ExtractVersion).CacheParts);
     }
 
     [Fact]
@@ -102,7 +107,7 @@ public sealed class DoorScheduleToolTests(ITestOutputHelper output)
         // Claude: two extractions (deep, cached tiles), the scope check, handing batches of <= 8 crops
         var ids = run.Claude.Requests.Select(r => r.PromptId).ToList();
         Assert.Equal([DoorPrompts.ExtractDoorsId, DoorPrompts.ExtractSetsId, DoorPrompts.ScopeId], ids.Take(3));
-        Assert.All(run.Claude.Requests.Take(2), r => { Assert.Equal("deep", r.Tier); Assert.True(r.CacheParts); Assert.Equal("1", r.PromptVersion); });
+        Assert.All(run.Claude.Requests.Take(2), r => { Assert.Equal("deep", r.Tier); Assert.False(r.CacheParts); Assert.Equal(DoorPrompts.ExtractVersion, r.PromptVersion); });
         var handing = run.Claude.Requests.Where(r => r.PromptId == DoorPrompts.HandingId).ToList();
         Assert.Equal(4, handing.Count); // 31 tags found (303A isn't on the plans): 8 + 8 + 8 + 7
         Assert.All(handing, r => Assert.InRange(r.Parts.OfType<ImagePart>().Count(), 1, DoorScheduleTool.HandingBatch));

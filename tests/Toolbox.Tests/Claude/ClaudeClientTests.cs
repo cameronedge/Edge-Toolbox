@@ -201,6 +201,15 @@ public class ClaudeClientTests
     }
 
     [Fact]
+    public async Task Truncated_answer_at_the_retry_cap_is_not_retried()
+    {
+        var h = new FakeAnthropicHandler().EnqueueMessage("""{"rows":[{"mark":"WD""", stopReason: "max_tokens");
+        using var c = NewClient(h);
+        await Assert.ThrowsAsync<ClaudeInvalidOutputException>(() => c.AskAsync(Req() with { MaxTokens = 32_000 }));
+        Assert.Single(h.Requests);
+    }
+
+    [Fact]
     public async Task Refusal_throws_without_retry()
     {
         var h = new FakeAnthropicHandler().EnqueueMessage("", stopReason: "refusal");

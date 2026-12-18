@@ -263,7 +263,13 @@ public sealed class FinishHardwarePackageTool(
         {
             int notMentioned = 0;
             foreach (var mk in merged.Select(r => r.Mark))
-                if (!scope.Status.ContainsKey(mk)) { scope.Status[mk] = ScopeStatus.Excluded; notMentioned++; }
+                if (!scope.Status.ContainsKey(mk))
+                {
+                    // Cabinet hardware marks (AHD-01...) are rarely tagged on takeoff lines but are usually Edge's:
+                    // ask instead of dropping them (live WACC run: AHD-01/02 were silently excluded).
+                    scope.Status[mk] = IsCabinetHardwareMark(mk) ? ScopeStatus.Unknown : ScopeStatus.Excluded;
+                    notMentioned++;
+                }
             if (notMentioned > 0) ctx.Log.Gate("scope", $"{notMentioned} scheduled marks not in the takeoff treated as out of scope");
         }
 
@@ -355,6 +361,11 @@ public sealed class FinishHardwarePackageTool(
     }
 
     private static readonly Regex TagRx = new(@"\b[A-Z]{1,4}-\d{1,4}[A-Z]?\b", RegexOptions.Compiled);
+
+    private static readonly Regex CabinetHardwareRx = new(@"^(AHD|CHW|CH|HW)-?\d", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    /// <summary>Arch cabinet-hardware marks (AHD-01, CH-2, HW-04): kept as a scope question when the takeoff doesn't name them.</summary>
+    public static bool IsCabinetHardwareMark(string mark) => CabinetHardwareRx.IsMatch(mark.Trim());
 
     /// <summary>Tags named in the narrative descriptions (column C only; pricing is never read).</summary>
     private HashSet<string> ReadNarrativeTags(ToolRunContext ctx)

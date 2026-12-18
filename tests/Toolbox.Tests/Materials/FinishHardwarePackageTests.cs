@@ -90,7 +90,7 @@ public sealed class FinishHardwarePackageTests(ITestOutputHelper output)
         Assert.Contains(scopeReq.Parts.OfType<ImagePart>(), p => p.Label!.Contains("TAKEOFF KEY"));
         Assert.All(run.Claude.Requests.Where(r => r.PromptId == MaterialsPrompts.ExtractId), r =>
         {
-            Assert.True(r.CacheParts);
+            Assert.False(r.CacheParts); Assert.Equal("low", r.Effort); Assert.Equal(32000, r.MaxTokens);
             Assert.InRange(r.Parts.OfType<ImagePart>().Count(), 4, ScheduleTiler.MaxTiles);
         });
         Assert.Single(run.Host.Questions, q => q.Text.Contains("WD-1004") && q.Options.Contains("WHITE OAK"));
@@ -182,6 +182,17 @@ public sealed class FinishHardwarePackageTests(ITestOutputHelper output)
         Assert.Empty(run.Claude.Requests);
         Assert.Single(Directory.GetFiles(Path.Combine(root, @"Drafting\6 Materials & Hardware\Archive")));
     }
+
+    [Theory]
+    [InlineData("AHD-01", true)]
+    [InlineData("ahd-02", true)]
+    [InlineData("CH-2", true)]
+    [InlineData("HW-04", true)]
+    [InlineData("WD-1004", false)]
+    [InlineData("BA-1000", false)]
+    [InlineData("ASP-01A", false)]
+    public void Cabinet_hardware_marks_missing_from_the_takeoff_become_questions(string mark, bool hardware) =>
+        Assert.Equal(hardware, FinishHardwarePackageTool.IsCabinetHardwareMark(mark));
 
     /// <summary>Writes a workbook into the project as if an earlier run made it.</summary>
     private static async Task SeedWorkbook(ToolRunContext ctx, IReadOnlyList<PackageRow> rows)

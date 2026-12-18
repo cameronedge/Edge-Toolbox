@@ -15,6 +15,9 @@ public static class ShopReviewPrompts
 {
     public const string PlanPairsId = "shopreview.plan-pairs";
     public const string ReviewSheetId = "shopreview.review-sheet";
+
+    /// <summary>Pinned review prompt version (v2: live Golden Hotel run, see the prompt's "changes" line).</summary>
+    public const string ReviewSheetVersion = "2";
     public const string ShopSheetMarker = "SHOP SHEET UNDER REVIEW:";
     public const double LowConfidence = 0.7;
 
@@ -58,7 +61,7 @@ public static class ShopReviewPrompts
         IReadOnlyList<LabelledImage> archImages, string archText, IReadOnlyList<LabelledImage> shopTiles,
         IReadOnlyList<TextLine> shopLines, PromptRegistry prompts)
     {
-        var p = prompts.Get(ReviewSheetId, "1");
+        var p = prompts.Get(ReviewSheetId, ReviewSheetVersion);
         var parts = new List<ClaudePart>
         {
             new TextPart("SCOPE LINES\n" + (string.IsNullOrWhiteSpace(scopeText) ? "(none provided)" : scopeText)),

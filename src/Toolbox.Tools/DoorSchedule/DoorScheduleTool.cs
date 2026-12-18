@@ -414,7 +414,7 @@ public sealed partial class DoorScheduleTool(IClaudeClient claude, IPdfService p
                 var h = first[d.Door];
                 var region = DoorSheetFinder.CropAround(h.Box, doc.PageSize(h.PageIndex), CropPt);
                 crops.Add((await doc.RenderPngAsync(h.PageIndex, CropPx, region, ct),
-                    $"door {d.Door} | {d.Location} | unit {d.Unit} | sheet {h.Sheet ?? $"p{h.PageIndex + 1}"}"));
+                    $"door {d.Door}{(d.Slabs > 1 ? " (pair)" : "")} | {d.Location} | unit {d.Unit} | sheet {h.Sheet ?? $"p{h.PageIndex + 1}"}"));
             }
             ctx.Host.Progress($"Reading handing ({Math.Min(b + HandingBatch, found.Count)} of {found.Count})...", 0.5 + 0.2 * b / Math.Max(1, found.Count));
             var res = DoorPrompts.ParseHanding((await AskAsync(ctx,

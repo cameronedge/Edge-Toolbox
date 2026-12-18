@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["doors"],
+  "properties": {
+    "doors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["door", "handing", "swing", "confidence", "note"],
+        "properties": {
+          "door": { "type": "string", "minLength": 1 },
+          "handing": { "type": "string" },
+          "swing": { "type": "string", "enum": ["away", "toward", "unknown"] },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+          "note": { "type": "string" }
+        }
+      }
+    }
+  }
+}
