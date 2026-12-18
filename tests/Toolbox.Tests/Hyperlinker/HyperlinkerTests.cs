@@ -1,4 +1,4 @@
-﻿using PdfSharp.Pdf;
+using PdfSharp.Pdf;
 using Toolbox.Core;
 using Toolbox.Documents;
 using Toolbox.Documents.Pdf;
@@ -108,15 +108,16 @@ public class ViewLocatorTests
         // View 1: from its title (left) to the border before view 2, from below view 3's title down past its own title.
         Assert.InRange(v1.X, 45, 60);
         Assert.InRange(v1.X + v1.W, 620, 630);
-        Assert.InRange(v1.Y, 792 - 450, 792 - 420);
+        Assert.InRange(v1.Y, 792 - 450, 792 - 310); // below view 3, above its content (NOTE ONE)
         Assert.InRange(v1.Y + v1.H, 792 - 100, 792 - 80);
-        // View 2 starts at the border, runs to the drawing area edge, and up to the top (nothing above it).
+        // View 2 starts at the border, runs to the drawing area edge, and up to just above its content (NOTE THREE):
+        // the empty top of its frame is left out.
         Assert.InRange(v2.X, 629, 631);
         Assert.True(v2.X + v2.W > 1000);
-        Assert.True(v2.Y < 30);
+        Assert.InRange(v2.Y, 30, 792 - 410);
         // View 3 (top left) is stopped by the border line crossing its title row.
         Assert.InRange(v3.X + v3.W, 620, 630);
-        Assert.True(v3.Y < 30);
+        Assert.InRange(v3.Y, 12, 792 - 610); // includes NOTE TWO
         Assert.InRange(v3.Y + v3.H, 792 - 450, 792 - 420);
     }
 
@@ -125,7 +126,7 @@ public class ViewLocatorTests
     {
         var path = Create(Path.Combine(TempDir(), "v2.pdf"), new PageSpec(1224, 792, Texts:
         [
-            new("1", 60, 100, 30), new("LEVEL", 90, 110, 14), new("2", 140, 110, 30), new("PLAN", 170, 110, 14),
+            new("1", 60, 100, 30), new("LEVEL", 90, 100, 30), new("2", 190, 100, 30), new("PLAN", 215, 100, 30),
             new("A101", 1100, 40, 40), new("SOME NOTE TEXT", 300, 500, 7), new("MORE NOTE TEXT HERE", 300, 400, 7),
         ]));
         using var doc = new PdfFileDocument(path);
@@ -179,25 +180,102 @@ public class PdfIndexCacheTests
     }
 }
 
+public class TitleMatchTests
+{
+    [Fact]
+    public void A_view_number_right_after_the_neighbours_title_is_still_a_view()
+    {
+        // "4  HEAD DETAIL 2  SILL DETAIL": the 2 follows the end of view 4's (half-size) title, as on Golden Hotel A10.00.
+        var path = Create(Path.Combine(TempDir(), "t1.pdf"), new PageSpec(1224, 792, Texts:
+        [
+            new("4", 60, 100, 30), new("HEAD DETAIL", 90, 108, 14),
+            new("2", 182, 100, 30), new("SILL DETAIL", 212, 108, 14),
+            new("A101", 1100, 40, 40), new("SOME NOTE TEXT", 300, 500, 7), new("MORE NOTE TEXT HERE", 300, 400, 7),
+        ]));
+        using var doc = new PdfFileDocument(path);
+        var (w, h) = doc.PageSize(0);
+        Assert.Equal(["2", "4"], ViewLocator.Find(doc.SizedWords(0), doc.Lines(0), w, h, "A101").Select(v => v.Detail).Order());
+    }
+
+    private static ViewArea V(string detail, string title, double x) => new(detail, new RectPt(x, 500, 10, 10), new RectPt(x, 0, 100, 500), title);
+
+    [Fact]
+    public void Shop_view_titles_match_arch_view_titles_by_their_rare_words()
+    {
+        var cands = new List<ViewArea>
+        {
+            V("6", "TYPICAL INT. DOOR - JAMB DETAIL", 0), V("3", "COMMUNICATING DOOR - JAMB DETAIL", 100),
+            V("7", "TYPICAL INT. DOOR - HEAD DETAIL", 200), V("5", "TYPICAL INT. DOOR - SILL DETAIL", 300),
+            V("", "DOOR TYPES", 400), V("", "DOOR SCHEDULE (GUESTROOM LEVELS 2-4)", 500), V("", "GENERAL DOOR NOTES", 600),
+        };
+        Assert.Equal("DOOR TYPES", HyperlinkPlanner.MatchTitle("ELEVATION - UNIT DOORS (TYPE 1)", cands)!.Title);
+        // JAMB beats the parenthesised "(TYPE 1)"; of the two jamb details the typical one wins.
+        Assert.Equal("6", HyperlinkPlanner.MatchTitle("ELEVATION - UNIT DOORS JAMB (TYPE 1)", cands)!.Detail);
+        Assert.Equal("7", HyperlinkPlanner.MatchTitle("HEAD DETAIL @ UNIT DOOR", cands)!.Detail);
+        // Only common words in common: no match.
+        Assert.Null(HyperlinkPlanner.MatchTitle("UNIT DOOR DETAIL", cands));
+        Assert.Null(HyperlinkPlanner.MatchTitle("", cands));
+    }
+
+    [Fact]
+    public void Schedule_tables_drawn_cell_by_cell_are_found_as_regions()
+    {
+        var path = Create(Path.Combine(TempDir(), "sched.pdf"), ScheduleSheet("A601"));
+        using var doc = new PdfFileDocument(path);
+        var (w, h) = doc.PageSize(0);
+        var r = Assert.Single(ViewLocator.FindRegions(doc.SizedWords(0), doc.Lines(0), w, h), x => HyperlinkPlanner.IsSchedule(x.Title));
+        Assert.InRange(r.Area.X, 245, 255);
+        Assert.InRange(r.Area.X + r.Area.W, 895, 905);
+        Assert.InRange(r.Area.Y, 792 - 715, 792 - 700);
+        Assert.InRange(r.Area.Y + r.Area.H, 792 - 650, 792 - 640);
+    }
+
+    /// <summary>A sheet with a door schedule: title, then four row lines drawn as three cell segments each.</summary>
+    internal static PageSpec ScheduleSheet(string sheet)
+    {
+        var raw = new System.Text.StringBuilder("0.5 w ");
+        foreach (var y in new[] { 694, 680, 662, 648 })
+            foreach (var (a, b) in new[] { (250, 450), (450, 700), (700, 900) })
+                raw.Append($"{a} {y} m {b} {y} l S ");
+        return new PageSpec(1224, 792, Texts:
+        [
+            new("DOOR SCHEDULE", 500, 700, 12),
+            new("NUMBER", 260, 684, 7), new("TYPE", 460, 684, 7), new("HARDWARE", 710, 684, 7),
+            new("101", 260, 666, 7), new("A", 460, 666, 7), new("#1", 710, 666, 7),
+            new("102", 260, 652, 7), new("B", 460, 652, 7), new("#2", 710, 652, 7),
+            new(sheet, 1100, 40, 40),
+        ], Raw: raw.ToString());
+    }
+}
+
 public class DrawingHyperlinkerToolTests
 {
-    private static (ToolRunContext Ctx, FakeHost Host, string Arch, string Shop) Setup(string answer, Action<ReviewTable>? edit = null,
-        Dictionary<string, string>? options = null)
+    /// <summary>
+    /// Arch: A101 (plan), A501 (views 1, 2 "CASEWORK DETAIL", 3), A601 (door schedule).
+    /// Shop U-01A: "SEE 2/A501", "CASEWORK DETAIL ... Arch Ref: A501", "ELEVATION - UNIT DOORS ... Arch Ref: A601",
+    /// "REFER TO U-02A"; shop U-02A: "REFER TO U-01A".
+    /// </summary>
+    private static (ToolRunContext Ctx, FakeHost Host, string Arch, string Shop) Setup(Action<ReviewTable>? edit = null,
+        Dictionary<string, string>? options = null, bool approve = true)
     {
         var root = Path.Combine(TempDir(), "Test Project");
         var project = new ProjectContext(root);
         project.EnsureStandardFolders();
         var arch = Create(Path.Combine(project.PathOf(FolderStandard.ArchPdfs), "ARCH SET.pdf"),
+            new PageSpec(1224, 792, Texts: [new("FLOOR PLAN", 900, 110, 14), new("A101", 1100, 40, 40)]),
+            ViewLocatorTests.DetailSheet("A501"),
+            TitleMatchTests.ScheduleSheet("A601"));
+        var shop = Create(Path.Combine(project.PathOf(FolderStandard.ShopPdf), "SHOP.pdf"),
             new PageSpec(1224, 792, Texts:
             [
-                new("2", 200, 600, 10), new("A501", 190, 586, 10),
-                new("REFER TO A501 FOR CASEWORK", 400, 450, 9),
-                new("FLOOR PLAN", 900, 110, 14), new("A101", 1100, 40, 40),
+                new("SEE 2/A501 FOR BASE", 300, 600, 9),
+                new("CASEWORK DETAIL - BASE CABINET", 100, 400, 10), new("Scale: 1\" = 1'-0\" Arch Ref: A501", 100, 388, 6),
+                new("ELEVATION - UNIT DOORS", 600, 400, 10), new("Scale: 1\" = 1'-0\" Arch Ref: A601", 600, 388, 6),
+                new("REFER TO U-02A FOR TRIM", 300, 200, 9),
+                new("U-01A", 1100, 40, 40),
             ]),
-            ViewLocatorTests.DetailSheet("A501"));
-        var shop = Create(Path.Combine(project.PathOf(FolderStandard.ShopPdf), "SHOP.pdf"),
-            new PageSpec(1224, 792, Texts: [new("SEE 2/A501 FOR BASE", 300, 400, 9), new("U-01A", 1100, 40, 40)]));
-        var host = new FakeHost(answer, edit);
+            new PageSpec(1224, 792, Texts: [new("REFER TO U-01A FOR CABINETS", 300, 300, 9), new("U-02A", 1100, 40, 40)]));
+        var host = new FakeHost("", edit, approve);
         var work = Path.Combine(TempDir(), "work");
         Directory.CreateDirectory(work);
         var ctx = new ToolRunContext
@@ -216,97 +294,122 @@ public class DrawingHyperlinkerToolTests
         return Annots(doc, page).Where(a => a.Elements.GetName("/Subtype") == "/Link").ToList();
     }
 
+    private static (string Hash, DateTime Mtime) Stamp(string path) => (Sha(path), File.GetLastWriteTimeUtc(path));
+
     [Fact]
-    public void Info_is_the_agreed_tool()
+    public void Info_is_the_agreed_tool_with_plain_labels()
     {
         var t = new DrawingHyperlinkerTool();
         Assert.Equal("drawing-hyperlinker", t.Info.Id);
         Assert.Equal(Department.Engineering, t.Info.Department);
-        Assert.False(t.Info.Inputs.Single(i => i.Key == DrawingHyperlinkerTool.InputShop).Required);
+        Assert.Equal(["Shop drawings", "Arch drawings"], t.Info.Inputs.Select(i => i.Label));
+        Assert.All(t.Info.Inputs, i => Assert.True(i.Required));
+        Assert.All(t.Info.Inputs, i => Assert.DoesNotContain("(", i.Label));
+        Assert.Equal(@"C:\p\Units (U) - LINKED.pdf", DrawingHyperlinkerTool.OutputPathFor(@"C:\p\Units (U).pdf"));
+        Assert.Equal(@"C:\p\Units (U) - LINKED.pdf", DrawingHyperlinkerTool.OutputPathFor(@"C:\p\Units (U) - LINKED.pdf"));
     }
 
     [Fact]
-    public async Task Both_mode_links_within_and_across_files_and_archives_the_originals()
+    public async Task Writes_a_linked_copy_of_the_shop_drawings_and_never_touches_the_inputs()
     {
-        var (ctx, host, arch, shop) = Setup(DrawingHyperlinkerTool.AnswerBoth);
+        var (ctx, host, arch, shop) = Setup();
+        var archBefore = Stamp(arch);
+        var shopBefore = Stamp(shop);
         var outcome = await new DrawingHyperlinkerTool().RunAsync(ctx);
         Assert.True(outcome.Ok, outcome.Summary);
-        Assert.Equal("Link which set?", Assert.Single(host.Questions).Text);
-        Assert.Equal(2, outcome.Outputs.Count);
-        Assert.All(outcome.Outputs, o => Assert.True(File.Exists(o.ArchivedTo), "original archived"));
-        Assert.Contains("same folders", outcome.Summary);
+        Assert.Empty(host.Questions); // no "Link which set?" any more
 
-        // Review gate: one row per sheet with refs.
+        // The inputs are unchanged, byte for byte and by date; the arch set gets no links.
+        Assert.Equal(archBefore, Stamp(arch));
+        Assert.Equal(shopBefore, Stamp(shop));
+        Assert.Empty(Links(arch, 0));
+
+        var output = Assert.Single(outcome.Outputs);
+        Assert.Equal(Path.Combine(Path.GetDirectoryName(shop)!, "SHOP - LINKED.pdf"), output.TargetPath);
+        Assert.Null(output.ArchivedTo);
+        Assert.Contains("keep their names", outcome.Summary);
+        Assert.Contains("not changed", outcome.Summary);
+
+        // Review gate: one row per shop sheet with refs, the agreed columns.
         var table = host.Reviewed[0];
         Assert.Equal(DrawingHyperlinkerTool.ReviewColumns, table.Columns);
-        var archRow = table.Rows.Single(r => r["File"] == "Arch" && r["Page"] == "1");
-        Assert.Equal("1", archRow["Linked precise"]);
-        Assert.Equal("1", archRow["Sheet callouts"]);
+        var row1 = table.Rows.Single(r => r["Page"] == "1");
+        Assert.Equal("U-01A", row1["Sheet"]);
+        Assert.Equal("4", row1["Refs found"]);
+        Assert.Equal("3", row1["Linked precise"]);
+        Assert.Equal("1", row1["Linked whole sheet"]);
 
-        // Arch: the bubble zooms (GoTo /FitR) to view 2 on page 2, not the whole sheet.
-        var links = Links(arch, 0);
-        Assert.Equal(2, links.Count);
-        var dests = links.Select(l => l.Elements.GetDictionary("/A")!).ToList();
-        Assert.All(dests, a => Assert.Equal("/GoTo", a.Elements.GetName("/S")));
-        var fitR = dests.Select(a => a.Elements.GetArray("/D")!).ToList();
-        Assert.All(fitR, d => Assert.Equal("/FitR", d.Elements.GetName(1)));
-        var areas = fitR.Select(d => Numbers(d).Skip(2).ToArray()).ToList();
-        Assert.Contains(areas, a => a[0] > 600 && a[2] - a[0] < 700 && a[3] - a[1] < 792); // view 2 only
-        Assert.Contains(areas, a => a[0] == 0 && a[2] == 1224);                             // sheet callout: whole sheet
-        using (var d = OpenRead(arch))
+        var links = Links(output.TargetPath, 0);
+        Assert.Equal(4, links.Count);
+        var acts = links.Select(l => (Tip: l.Elements.GetString("/Contents"), A: l.Elements.GetDictionary("/A")!)).ToList();
+        var cross = acts.Where(a => a.A.Elements.GetName("/S") == "/GoToR").ToList();
+        Assert.Equal(3, cross.Count);
+        Assert.All(cross, a => Assert.Equal("../0 Architecturals/PDFs/ARCH SET.pdf", a.A.Elements.GetDictionary("/F")!.Elements.GetString("/F")));
+        Assert.All(cross, a => Assert.Equal("/FitR", a.A.Elements.GetArray("/D")!.Elements.GetName(1)));
+        double[] D((string Tip, PdfDictionary A) a) => Numbers(a.A.Elements.GetArray("/D")!);
+        // "SEE 2/A501" and "CASEWORK DETAIL ... Arch Ref: A501" both zoom to view 2 on A501 (page index 1).
+        var toView2 = cross.Where(a => D(a)[0] == 1).ToList();
+        Assert.Equal(2, toView2.Count);
+        Assert.All(toView2, a => Assert.True(D(a)[2] > 600, "view 2 only, right of the border"));
+        Assert.Contains(toView2, a => a.Tip.Contains("CASEWORK DETAIL"));
+        // "ELEVATION - UNIT DOORS ... Arch Ref: A601": no view title matches, so the door schedule table.
+        var sched = Assert.Single(cross, a => D(a)[0] == 2);
+        var s = D(sched);
+        Assert.InRange(s[2], 230, 255);
+        Assert.InRange(s[4], 895, 925);
+        Assert.Contains("DOOR SCHEDULE", sched.Tip);
+        Assert.DoesNotContain("(", sched.Tip);
+        // "REFER TO U-02A": a link within the copy (GoTo), whole sheet.
+        var inner = Assert.Single(acts, a => a.A.Elements.GetName("/S") == "/GoTo");
+        Assert.Equal("/FitR", inner.A.Elements.GetArray("/D")!.Elements.GetName(1));
+        using (var d = OpenRead(output.TargetPath))
             Assert.Contains(Annots(d, 0), a => a.Elements.GetName("/Subtype") == "/Square"); // companion-square default
 
-        // Shop: cross-link to the arch file by relative path, zoomed to the view.
-        var s = Assert.Single(Links(shop, 0));
-        var act = s.Elements.GetDictionary("/A")!;
-        Assert.Equal("/GoToR", act.Elements.GetName("/S"));
-        var rel = act.Elements.GetDictionary("/F")!.Elements.GetString("/F");
-        Assert.Equal("../0 Architecturals/PDFs/ARCH SET.pdf", rel);
-        var sd = Numbers(act.Elements.GetArray("/D")!);
-        Assert.Equal(1, sd[0]); // page index 1
-        Assert.True(sd[2] > 600);
-
-        // Running again replaces the earlier links instead of stacking them.
+        // Running again replaces the copy (the old copy is archived), without stacking links.
         var again = await new DrawingHyperlinkerTool().RunAsync(ctx);
         Assert.True(again.Ok, again.Summary);
-        Assert.Equal(2, Links(arch, 0).Count);
-        Assert.Single(Links(shop, 0));
+        Assert.True(File.Exists(Assert.Single(again.Outputs).ArchivedTo));
+        Assert.Equal(4, Links(output.TargetPath, 0).Count);
+        Assert.Equal(archBefore, Stamp(arch));
+        Assert.Equal(shopBefore, Stamp(shop));
     }
 
     [Fact]
-    public async Task Arch_only_leaves_the_shop_set_alone_and_style_option_applies()
+    public async Task Style_option_applies()
     {
-        var (ctx, _, arch, shop) = Setup(DrawingHyperlinkerTool.AnswerArch, options: new() { [DrawingHyperlinkerTool.OptionStyle] = "border-only" });
-        var before = Sha(shop);
+        var (ctx, _, _, _) = Setup(options: new() { [DrawingHyperlinkerTool.OptionStyle] = "border-only" });
         var outcome = await new DrawingHyperlinkerTool().RunAsync(ctx);
         Assert.True(outcome.Ok, outcome.Summary);
-        Assert.Single(outcome.Outputs);
-        Assert.Equal(before, Sha(shop));
-        using var d = OpenRead(arch);
+        using var d = OpenRead(outcome.Outputs[0].TargetPath);
         Assert.DoesNotContain(Annots(d, 0), a => a.Elements.GetName("/Subtype") == "/Square");
-        Assert.Equal(2, Annots(d, 0).Count);
+        Assert.Equal(4, Annots(d, 0).Count);
     }
 
     [Fact]
     public async Task Excluded_sheets_get_no_links_and_cancel_writes_nothing()
     {
-        var (ctx, _, arch, shop) = Setup(DrawingHyperlinkerTool.AnswerBoth, t =>
-        {
-            foreach (var r in t.Rows.Where(r => r.GetValueOrDefault("File") == "Arch")) r["Include"] = "No";
-        });
+        var (ctx, _, _, _) = Setup(t => { foreach (var r in t.Rows.Where(r => r["Page"] == "1")) r["Include"] = "No"; });
         var outcome = await new DrawingHyperlinkerTool().RunAsync(ctx);
         Assert.True(outcome.Ok, outcome.Summary);
-        Assert.Empty(Links(arch, 0));
-        Assert.Single(Links(shop, 0));
+        Assert.Empty(Links(outcome.Outputs[0].TargetPath, 0));
+        Assert.Single(Links(outcome.Outputs[0].TargetPath, 1));
 
-        var (ctx2, _, arch2, _) = Setup(DrawingHyperlinkerTool.AnswerBoth);
-        var before = Sha(arch2);
-        var cancelled = await new DrawingHyperlinkerTool().RunAsync(new ToolRunContext
-        {
-            Project = ctx2.Project, Inputs = ctx2.Inputs, Host = new FakeHost(DrawingHyperlinkerTool.AnswerBoth, approve: false),
-            Log = ctx2.Log, Writer = ctx2.Writer, WorkFolder = ctx2.WorkFolder,
-        });
+        var (ctx2, _, _, shop2) = Setup(approve: false);
+        var cancelled = await new DrawingHyperlinkerTool().RunAsync(ctx2);
         Assert.False(cancelled.Ok);
-        Assert.Equal(before, Sha(arch2));
+        Assert.False(File.Exists(DrawingHyperlinkerTool.OutputPathFor(shop2)));
+    }
+
+    [Fact]
+    public async Task Both_inputs_are_required()
+    {
+        var (ctx, _, _, shop) = Setup();
+        var noArch = await new DrawingHyperlinkerTool().RunAsync(new ToolRunContext
+        {
+            Project = ctx.Project, Inputs = new Dictionary<string, string> { [DrawingHyperlinkerTool.InputShop] = shop },
+            Host = ctx.Host, Log = ctx.Log, Writer = ctx.Writer, WorkFolder = ctx.WorkFolder,
+        });
+        Assert.False(noArch.Ok);
+        Assert.False(File.Exists(DrawingHyperlinkerTool.OutputPathFor(shop)));
     }
 }

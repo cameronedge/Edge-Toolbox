@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using Toolbox.Core;
 using Toolbox.Documents;
 using Toolbox.Documents.Pdf;
@@ -7,21 +7,20 @@ using Toolbox.Tools.WoPackages;
 namespace Toolbox.Tools.Hyperlinker;
 
 /// <summary>
-/// Drawing Hyperlinker (spec 5.5). Finds detail/section bubbles, elevation markers, "SEE x/A-###" notes and
-/// sheet callouts in the arch and/or shop set, and adds a highlighted box on each that jumps to the referenced
-/// view (zoom to its area, not just the page), in the same PDF or across the two. The original PDF is replaced
-/// through the safe writer (the old version goes to Archive\). No Claude steps.
+/// Drawing Hyperlinker (spec 5.5, as changed by the admin): writes a NEW COPY of the shop drawings,
+/// "&lt;shop name&gt; - LINKED.pdf" next to the shop PDF, with highlighted, clickable boxes on the shop drawings'
+/// references: into the arch set ("2/A09.02", "Arch Ref: A10.00", zoomed to the view or schedule) and within the
+/// shop set. The shop PDF and the arch PDF are only read, never written. A previous LINKED copy goes to Archive\.
+/// No Claude steps.
 /// </summary>
 public sealed class DrawingHyperlinkerTool : ITool
 {
     public const string ToolId = "drawing-hyperlinker";
-    public const string InputArch = "arch";
     public const string InputShop = "shop";
-    public const string GateMode = "hyperlink-mode";
+    public const string InputArch = "arch";
     public const string GateReview = "hyperlink-review";
-    public const string AnswerArch = "Arch only";
-    public const string AnswerShop = "Shop only";
-    public const string AnswerBoth = "Both (with cross-links)";
+    /// <summary>Added to the shop file name for the linked copy.</summary>
+    public const string LinkedSuffix = " - LINKED";
     /// <summary>ToolRunContext.Options key: "companion-square" (default) | "link-appearance" | "border-only".</summary>
     public const string OptionStyle = "highlight-style";
     /// <summary>ToolRunContext.Options key: max pages to OCR per set (default 60; 0 = no OCR).</summary>
@@ -29,7 +28,7 @@ public sealed class DrawingHyperlinkerTool : ITool
     public const string DefaultStyle = "companion-square";
 
     public static readonly IReadOnlyList<string> ReviewColumns =
-        ["Include", "File", "Page", "Sheet", "Refs found", "Linked precise", "Linked whole sheet", "Sheet callouts", "Cross-links", "Unresolved"];
+        ["Include", "Page", "Sheet", "Refs found", "Linked precise", "Linked whole sheet", "Unresolved"];
 
     private readonly IPdfService _pdf;
     private readonly IPdfLinkWriter _links;
@@ -46,81 +45,79 @@ public sealed class DrawingHyperlinkerTool : ITool
 
     public ToolInfo Info { get; } = new(
         ToolId, Department.Engineering, "Packages", "Drawing Hyperlinker",
-        "Adds highlighted, clickable boxes on detail/section/elevation callouts and sheet references that jump to " +
-        "the exact view on the target sheet, within the arch set, the shop set, or across both. You check the counts " +
-        "per sheet before anything is written; the old PDF goes to Archive.",
+        "Makes a linked copy of the shop drawings (\"- LINKED.pdf\", next to the shop PDF): every arch reference on the " +
+        "shop sheets becomes a highlighted box that opens the arch set zoomed to that view or schedule, and shop sheet " +
+        "references jump within the copy. You check the counts per sheet before anything is written. The shop and arch " +
+        "PDFs are not changed.",
         "link", NeedsFullAutoCad: false,
         [
-            new(InputArch, "Arch drawing set (combined PDF)", [".pdf"], FolderStandard.ArchPdfs, "*.pdf", PickLargestOrNewest: true),
-            new(InputShop, "Shop drawing set (PDF, optional)", [".pdf"], FolderStandard.ShopPdf, "*.pdf", Required: false),
+            new(InputShop, "Shop drawings", [".pdf"], FolderStandard.ShopPdf, "*.pdf"),
+            new(InputArch, "Arch drawings", [".pdf"], FolderStandard.ArchPdfs, "*.pdf", PickLargestOrNewest: true),
         ]);
+
+    /// <summary>"Units (U).pdf" -> "Units (U) - LINKED.pdf" in the same folder (a LINKED copy picked as the input maps to itself).</summary>
+    public static string OutputPathFor(string shopPath)
+    {
+        var name = Path.GetFileNameWithoutExtension(shopPath);
+        if (name.EndsWith(LinkedSuffix, StringComparison.OrdinalIgnoreCase)) name = name[..^LinkedSuffix.Length];
+        return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(shopPath))!, name + LinkedSuffix + ".pdf");
+    }
 
     public async Task<ToolOutcome> RunAsync(ToolRunContext ctx, CancellationToken ct = default)
     {
         var host = ctx.Host;
         var clock = Stopwatch.StartNew();
-        ctx.Inputs.TryGetValue(InputArch, out var archPath);
         ctx.Inputs.TryGetValue(InputShop, out var shopPath);
-        bool hasArch = !string.IsNullOrWhiteSpace(archPath) && File.Exists(archPath);
-        bool hasShop = !string.IsNullOrWhiteSpace(shopPath) && File.Exists(shopPath);
-        if (!hasArch && !hasShop) return Fail(ctx, "Pick the arch drawing set PDF (and the shop drawing PDF, if you want it linked).");
+        ctx.Inputs.TryGetValue(InputArch, out var archPath);
+        if (string.IsNullOrWhiteSpace(shopPath) || !File.Exists(shopPath)) return Fail(ctx, "Pick the shop drawing PDF.");
+        if (string.IsNullOrWhiteSpace(archPath) || !File.Exists(archPath)) return Fail(ctx, "Pick the arch drawing set PDF.");
+        if (Path.GetFullPath(archPath).Equals(Path.GetFullPath(shopPath), StringComparison.OrdinalIgnoreCase))
+            return Fail(ctx, "The shop drawings and the arch set are the same file.");
+        var outPath = OutputPathFor(shopPath);
+        if (outPath.Equals(Path.GetFullPath(archPath), StringComparison.OrdinalIgnoreCase))
+            return Fail(ctx, "The linked copy would replace the arch set. Rename one of the files.");
 
-        // 1. Which set(s)?
-        string mode;
-        if (hasArch && hasShop)
-        {
-            mode = await host.AskAsync(new Question(GateMode, "Link which set?", [AnswerArch, AnswerShop, AnswerBoth], AllowOther: false), ct).ConfigureAwait(false);
-            mode = mode.StartsWith("Both", StringComparison.OrdinalIgnoreCase) ? AnswerBoth
-                 : mode.StartsWith("Shop", StringComparison.OrdinalIgnoreCase) ? AnswerShop : AnswerArch;
-        }
-        else mode = hasArch ? AnswerArch : AnswerShop;
-        ctx.Log.Gate(GateMode, mode);
-        bool linkArch = mode is AnswerArch or AnswerBoth, linkShop = mode is AnswerShop or AnswerBoth;
-        if (hasArch && hasShop && Path.GetFullPath(archPath!).Equals(Path.GetFullPath(shopPath!), StringComparison.OrdinalIgnoreCase))
-            return Fail(ctx, "The arch set and the shop set are the same file.");
-
-        // 2. Read the set(s): words, sheet numbers, border lines (cached by size + date).
+        // 1. Read both sets: words, sheet numbers, border lines (cached by size + date). Read only.
         var docs = new List<PdfFileDocument>();
         try
         {
             var cacheFolder = CacheFolder(ctx.WorkFolder);
-            var sets = new List<LinkSet>();
             var timing = new List<string>();
             int ocrMax = ctx.Options.TryGetValue(OptionOcrPages, out var o) && int.TryParse(o, out var n) ? n : 60;
-            var openList = new List<(string Name, string Path, bool Source)>();
-            if (hasArch && (linkArch || mode == AnswerBoth)) openList.Add(("Arch", archPath!, linkArch));
-            if (hasShop && linkShop) openList.Add(("Shop", shopPath!, true));
-            double share = 0.5 / openList.Count;
-            for (int k = 0; k < openList.Count; k++)
+            async Task<LinkSet> Open(string name, string path, bool source, double baseF)
             {
-                var (name, path, source) = openList[k];
                 ctx.Log.Input(path);
                 var sw = Stopwatch.StartNew();
                 var doc = _pdf is PdfService ps ? ps.OpenFile(path) : _pdf.Open(path) as PdfFileDocument ?? new PdfFileDocument(path);
                 docs.Add(doc);
                 int total = doc.PageCount;
-                double baseF = 0.02 + share * k;
                 host.Progress($"Reading {Path.GetFileName(path)} ({total} pages)...", baseF);
                 bool cached = await PdfPageCache.LoadOrPrefetchAsync(doc, cacheFolder,
-                    new InlineProgress(i => { if (i % 10 == 0 || i == total) host.Progress($"Reading {name} set: page {i} of {total}", baseF + share * 0.9 * i / total); }), ct).ConfigureAwait(false);
+                    new InlineProgress(i => { if (i % 10 == 0 || i == total) host.Progress($"Reading {name}: page {i} of {total}", baseF + 0.25 * 0.9 * i / total); }), ct).ConfigureAwait(false);
                 int ocrd = await OcrScannedPagesAsync(doc, ocrMax, host, ct).ConfigureAwait(false);
                 if (ocrd > 0) PdfPageCache.TrySave(doc, cacheFolder);
-                var index = new SheetIndex(Enumerable.Range(0, total).Select(doc.SheetNumber).ToList());
-                sets.Add(new LinkSet { Name = name, Path = doc.Path, Doc = doc, Index = index, IsSource = source });
                 timing.Add($"{name}: {total} pages read in {sw.Elapsed.TotalSeconds:0.0} s{(cached ? " (from cache)" : "")}{(ocrd > 0 ? $", {ocrd} scanned page(s) OCR'd" : "")}");
+                return new LinkSet
+                {
+                    Name = name, Path = doc.Path, Doc = doc, IsSource = source,
+                    Index = new SheetIndex(Enumerable.Range(0, total).Select(doc.SheetNumber).ToList()),
+                };
             }
-            if (mode == AnswerBoth)
-                foreach (var s in sets) s.CrossTargets.AddRange(sets.Where(x => x != s));
-            if (sets.Where(s => s.IsSource).All(s => s.Index.SheetNumbers.All(x => x is null)))
-                return Fail(ctx, "No sheet numbers were found in the set(s) (scanned drawings without OCR?). Nothing was linked.");
+            var shop = await Open("Shop", shopPath, true, 0.02).ConfigureAwait(false);
+            var arch = await Open("Arch", archPath, false, 0.28).ConfigureAwait(false);
+            shop.CrossTargets.Add(arch);
+            if (arch.Index.SheetNumbers.All(x => x is null))
+                return Fail(ctx, "No sheet numbers were found in the arch set (scanned drawings without OCR?). Nothing was linked.");
+            if (shop.Index.SheetNumbers.All(x => x is null) && shop.Doc.PageCount > 0 && Enumerable.Range(0, shop.Doc.PageCount).All(p => shop.Doc.SizedWords(p).Count == 0))
+                return Fail(ctx, "The shop drawings have no text (scanned without OCR?). Nothing was linked.");
 
-            // 3. Find references and their target views.
+            // 2. Find the references on the shop sheets and their targets.
             host.Progress("Finding references...", 0.55);
             var planner = new HyperlinkPlanner();
-            var plan = planner.Plan(sets, null, ct);
+            var plan = planner.Plan([shop, arch], null, ct);
             ctx.Log.Gate("hyperlink-found", $"{plan.Refs} refs, {plan.Links.Count} links");
 
-            // 4. Review gate: per-sheet counts; the user can exclude sheets.
+            // 3. Review gate: per shop sheet counts; the user can exclude sheets.
             var (tables, rowKeys) = ReviewTables(plan);
             host.Progress("Waiting for the review...", 0.65);
             var review = await host.ReviewAsync(GateReview, tables, ct).ConfigureAwait(false);
@@ -130,60 +127,52 @@ public sealed class DrawingHyperlinkerTool : ITool
                 return new ToolOutcome(false, "Cancelled at the review. Nothing was written.", []);
             }
             var excluded = Excluded(review.Tables.FirstOrDefault()?.Rows, rowKeys);
-            var links = plan.Links.Where(l => !excluded.Contains((l.Source, l.SourcePage))).ToList();
+            var links = plan.Links.Where(l => !excluded.Contains(l.SourcePage)).ToList();
             ctx.Log.Gate(GateReview, $"approved: {links.Count} links, {excluded.Count} sheet(s) excluded");
             if (links.Count == 0) return new ToolOutcome(false, "No links to write (none found, or every sheet was excluded). Nothing was written.", []);
 
-            // 5. Write each linked set to a temp file, then replace the originals (old versions archived).
+            // 4. Write the linked copy to the work folder, then commit it next to the shop PDF (an older copy is archived).
             var style = ctx.Options.TryGetValue(OptionStyle, out var st) && !string.IsNullOrWhiteSpace(st) ? st.Trim() : DefaultStyle;
             var writer = _links is PdfLinkWriter pw
                 ? new PdfLinkWriter { Style = pw.Style, FillOpacity = pw.FillOpacity, BorderWidth = pw.BorderWidth, Author = pw.Author, RemoveExisting = true }
                 : _links;
-            var jobs = new List<(LinkSet Set, string Temp, int Count)>();
-            var bySet = links.GroupBy(l => l.Source).ToList();
-            for (int i = 0; i < bySet.Count; i++)
-            {
-                var g = bySet[i];
-                var srcDir = Path.GetDirectoryName(g.Key.Path)!;
-                var specs = g.Select(l => new LinkSpec(l.SourcePage, l.SourceBox, l.TargetPage, l.TargetArea,
-                    l.IsCross ? Path.GetRelativePath(srcDir, l.Target.Path) : null, Tooltip: l.Tooltip, HighlightStyle: style)).ToList();
-                var temp = Path.Combine(ctx.WorkFolder, $"linked-{i}-{Path.GetFileName(g.Key.Path)}");
-                host.Progress($"Writing {specs.Count} links into {Path.GetFileName(g.Key.Path)}...", 0.7 + 0.2 * i / bySet.Count);
-                await writer.WriteAsync(g.Key.Path, temp, specs, ct).ConfigureAwait(false);
-                jobs.Add((g.Key, temp, specs.Count));
-            }
+            var outDir = Path.GetDirectoryName(outPath)!;
+            var specs = links.Select(l => new LinkSpec(l.SourcePage, l.SourceBox, l.TargetPage, l.TargetArea,
+                l.IsCross ? Path.GetRelativePath(outDir, l.Target.Path) : null, Tooltip: l.Tooltip, HighlightStyle: style)).ToList();
+            var temp = Path.Combine(ctx.WorkFolder, "linked-" + Path.GetFileName(outPath));
+            host.Progress($"Writing {specs.Count} links into {Path.GetFileName(outPath)}...", 0.7);
+            // The copy sits in the shop PDF's folder, so the relative paths are the same from either file.
+            await writer.WriteAsync(shop.Path, temp, specs, ct).ConfigureAwait(false);
             foreach (var d in docs) d.Dispose();
             docs.Clear();
 
-            var outputs = new List<WriteResult>();
-            foreach (var (set, temp, _) in jobs)
+            WriteResult output;
+            try { output = await ctx.Writer.CommitAsync(temp, outPath, ct).ConfigureAwait(false); }
+            catch (SafeWriteException ex)
             {
-                try { outputs.Add(await ctx.Writer.CommitAsync(temp, set.Path, ct).ConfigureAwait(false)); }
-                catch (SafeWriteException ex)
-                {
-                    ctx.Log.Warning($"Could not replace {Path.GetFileName(set.Path)}: {ex.Message}");
-                    return new ToolOutcome(false,
-                        $"{Path.GetFileName(set.Path)} could not be replaced ({ex.Message}). Close it in Bluebeam (or wait for Egnyte) and run again. " +
-                        $"Nothing was overwritten." + (outputs.Count > 0 ? $" {outputs.Count} other file(s) were already replaced." : ""), outputs);
-                }
+                ctx.Log.Warning($"Could not write {Path.GetFileName(outPath)}: {ex.Message}");
+                return new ToolOutcome(false,
+                    $"{Path.GetFileName(outPath)} could not be written ({ex.Message}). If the older linked copy is open in Bluebeam, close it and run again. Nothing was overwritten.", []);
             }
-            foreach (var r in outputs) ctx.Log.Output(r);
+            ctx.Log.Output(output);
 
-            // 6. Summary.
+            // 5. Summary.
             int precise = links.Count(l => l.Precision == LinkPrecision.Precise);
-            int wholeSheet = links.Count(l => l.Precision == LinkPrecision.WholeSheet);
-            int sheetLinks = links.Count(l => l.Precision == LinkPrecision.Sheet);
-            int cross = links.Count(l => l.IsCross);
-            int unresolved = plan.Unresolved.Count(u => !excluded.Contains((u.Set, u.Page)));
+            int byDetail = links.Count(l => l.Via == "detail"), byTitle = links.Count(l => l.Via == "title"), toSchedule = links.Count(l => l.Via == "schedule");
+            int wholeSheet = links.Count(l => l.Precision != LinkPrecision.Precise);
+            int toArch = links.Count(l => l.IsCross);
+            int unresolved = plan.Unresolved.Count(u => !excluded.Contains(u.Page));
+            var archName = Path.GetFileName(archPath);
             var summary =
-                $"Linked {string.Join(" and ", jobs.Select(j => $"{Path.GetFileName(j.Set.Path)} ({j.Count} links)"))}. " +
-                $"{plan.Refs} references found; {precise} links zoom to the view, {wholeSheet} open the whole sheet (view not found), " +
-                $"{sheetLinks} are sheet callouts; {unresolved} unresolved (sheet not in the set). " +
+                $"Wrote {Path.GetFileName(outPath)} with {links.Count} links ({toArch} to the arch set, {links.Count - toArch} within the shop drawings). " +
+                $"{plan.Refs} references found; {precise} links zoom to the view ({byDetail} by detail number, {byTitle} by view title, {toSchedule} to a schedule), " +
+                $"{wholeSheet} open the whole sheet; {unresolved} unresolved (sheet not found). " +
                 (excluded.Count > 0 ? $"{excluded.Count} sheet(s) excluded. " : "") +
-                (cross > 0 ? $"{cross} cross-links between the arch and shop PDFs: they only work while both files keep their names and stay in the same folders. " : "") +
-                $"The old version(s) were moved to Archive. Time: {clock.Elapsed.TotalSeconds:0} s ({string.Join("; ", timing)}).";
+                $"The links to the arch set work while {Path.GetFileName(outPath)} and {archName} keep their names and stay in their folders. " +
+                $"The shop and arch PDFs were not changed." + (output.ArchivedTo is not null ? " The previous linked copy was moved to Archive." : "") +
+                $" Time: {clock.Elapsed.TotalSeconds:0} s ({string.Join("; ", timing)}).";
             host.Progress("Done.", 1.0);
-            return new ToolOutcome(true, summary, outputs);
+            return new ToolOutcome(true, summary, [output]);
         }
         finally
         {
@@ -224,32 +213,30 @@ public sealed class DrawingHyperlinkerTool : ITool
         return n;
     }
 
-    private static (List<ReviewTable> Tables, List<(LinkSet, int)> Keys) ReviewTables(LinkPlan plan)
+    private static (List<ReviewTable> Tables, List<int> Keys) ReviewTables(LinkPlan plan)
     {
         var rows = new List<Dictionary<string, string>>();
-        var keys = new List<(LinkSet, int)>();
+        var keys = new List<int>();
         var flags = new Dictionary<int, string>();
         foreach (var s in plan.Pages.Where(p => p.Refs > 0))
         {
-            if (s.Unresolved > 0 || s.WholeSheet > s.Precise) flags[rows.Count] = s.Unresolved > 0 ? $"{s.Unresolved} unresolved" : "most links open the whole sheet";
+            int whole = s.WholeSheet + s.SheetLinks;
+            if (s.Unresolved > 0 || whole > s.Precise) flags[rows.Count] = s.Unresolved > 0 ? $"{s.Unresolved} unresolved" : "most links open the whole sheet";
             rows.Add(new()
             {
                 ["Include"] = "Yes",
-                ["File"] = s.Set.Name,
                 ["Page"] = (s.Page + 1).ToString(),
                 ["Sheet"] = s.Sheet,
                 ["Refs found"] = s.Refs.ToString(),
                 ["Linked precise"] = s.Precise.ToString(),
-                ["Linked whole sheet"] = s.WholeSheet.ToString(),
-                ["Sheet callouts"] = s.SheetLinks.ToString(),
-                ["Cross-links"] = s.Cross.ToString(),
+                ["Linked whole sheet"] = whole.ToString(),
                 ["Unresolved"] = s.Unresolved.ToString(),
             });
-            keys.Add((s.Set, s.Page));
+            keys.Add(s.Page);
         }
         var t1 = new ReviewTable
         {
-            Title = "Links per sheet (set Include to No to leave a sheet alone)",
+            Title = "Links per shop sheet (set Include to No to leave a sheet without links)",
             Columns = ReviewColumns,
             Rows = rows,
             Flags = flags,
@@ -257,35 +244,33 @@ public sealed class DrawingHyperlinkerTool : ITool
         };
         var urows = plan.Unresolved.Take(500).Select(u => new Dictionary<string, string>
         {
-            ["File"] = u.Set.Name,
             ["Page"] = (u.Page + 1).ToString(),
             ["Sheet"] = u.Set.Index.SheetNumbers[u.Page] ?? "",
             ["Reference"] = u.Ref.Text,
         }).ToList();
         var t2 = new ReviewTable
         {
-            Title = $"Unresolved references ({plan.Unresolved.Count}): the sheet is not in the set",
-            Columns = ["File", "Page", "Sheet", "Reference"],
+            Title = $"Unresolved references ({plan.Unresolved.Count}): the sheet is not in the shop or arch set",
+            Columns = ["Page", "Sheet", "Reference"],
             Rows = urows,
-            ReadOnlyColumns = ["File", "Page", "Sheet", "Reference"],
+            ReadOnlyColumns = ["Page", "Sheet", "Reference"],
         };
         return ([t1, t2], keys);
     }
 
-    private static HashSet<(LinkSet, int)> Excluded(List<Dictionary<string, string>>? rows, List<(LinkSet, int)> keys)
+    private static HashSet<int> Excluded(List<Dictionary<string, string>>? rows, List<int> keys)
     {
-        var set = new HashSet<(LinkSet, int)>();
+        var set = new HashSet<int>();
         if (rows is null) return set;
-        // Matched by file + page (the grid may be sorted, and rows may be added or removed).
-        var byKey = keys.ToDictionary(k => $"{k.Item1.Name}|{k.Item2 + 1}", k => k, StringComparer.OrdinalIgnoreCase);
-        var seen = new HashSet<(LinkSet, int)>();
+        // Matched by page number (the grid may be sorted, and rows may be added or removed).
+        var seen = new HashSet<int>();
         foreach (var r in rows)
         {
-            if (!byKey.TryGetValue($"{r.GetValueOrDefault("File", "").Trim()}|{r.GetValueOrDefault("Page", "").Trim()}", out var key)) continue;
-            seen.Add(key);
+            if (!int.TryParse(r.GetValueOrDefault("Page", "").Trim(), out var pg) || !keys.Contains(pg - 1)) continue;
+            seen.Add(pg - 1);
             var inc = r.GetValueOrDefault("Include", "Yes").Trim();
             if (inc.StartsWith("N", StringComparison.OrdinalIgnoreCase) || inc == "0" || inc.Equals("false", StringComparison.OrdinalIgnoreCase))
-                set.Add(key);
+                set.Add(pg - 1);
         }
         foreach (var k in keys) if (!seen.Contains(k)) set.Add(k); // a deleted row = excluded
         return set;
