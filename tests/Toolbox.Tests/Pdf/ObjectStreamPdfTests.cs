@@ -29,6 +29,33 @@ public class ObjectStreamPdfTests
         Assert.Equal(before, File.GetLastWriteTimeUtc(source)); // source only read
     }
 
+    /// <summary>
+    /// The project's "- Copy.pdf" of the same set: PDFsharp fails on package 4 (sheets 13-18) with '281 0'
+    /// even after a PdfPig re-save (WO Package Builder, 2026-12-18 15:05, "Built 1 of 12 packages").
+    /// Those outputs are now built by PdfPig.
+    /// </summary>
+    [Fact]
+    public async Task Twelve_overlapping_packages_all_build_with_matching_text()
+    {
+        const string copy = @"C:\dev\Toolbox-fixtures\GoldenHotel\Level1\copy-current.pdf";
+        if (!File.Exists(copy)) return;
+        var dir = TestPdf.TempDir();
+        var outs = Enumerable.Range(0, 12).Select(k => new PdfAssembly(Path.Combine(dir, $"p{k}.pdf"),
+            [new PdfPart(copy, Enumerable.Range(k * 4, 6).Where(i => i < 54).ToList())], $"WO {k}")).ToList();
+        var svc = new PdfService();
+        int reported = 0;
+        await svc.AssembleAsync(outs, new Progress<int>(n => reported = Math.Max(reported, n)));
+
+        Assert.True(svc.FallbackCount > 0); // the bug still exists in PDFsharp 6.2.4; the fallback is what makes this pass
+        using var orig = UglyToad.PdfPig.PdfDocument.Open(copy);
+        for (int k = 0; k < 12; k++)
+        {
+            using var d = UglyToad.PdfPig.PdfDocument.Open(outs[k].DestTemp);
+            Assert.Equal(6, d.NumberOfPages);
+            Assert.Equal(orig.GetPage(k * 4 + 6).GetWords().Count(), d.GetPage(6).GetWords().Count());
+        }
+    }
+
     [Fact]
     public async Task Assemble_and_markups_work_on_object_stream_pdf()
     {

@@ -21,53 +21,23 @@ public sealed class PdfService : IPdfService
     public PdfFileDocument OpenFile(string path) => new(path);
 
     public Task ExtractPagesAsync(string source, IReadOnlyList<int> pages, string destTemp, CancellationToken ct = default) =>
-        Task.Run(() =>
-        {
-            CheckNotSame(source, destTemp);
-            EnsureDestFolder(destTemp);
-            WithReadableSources(map =>
-            {
-                using var src = OpenImport(map(source));
-                using var outDoc = NewDoc();
-                foreach (var p in pages)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    if (p < 0 || p >= src.PageCount)
-                        throw new ArgumentOutOfRangeException(nameof(pages), $"Page {p} is outside 0..{src.PageCount - 1} of {source}.");
-                    outDoc.AddPage(src.Pages[p]);
-                }
-                StripDanglingLinks(outDoc);
-                outDoc.Save(destTemp);
-            });
-        }, ct);
+        AssembleAsync([new PdfAssembly(destTemp, [new PdfPart(source, pages)])], null, ct);
 
     public Task MergeAsync(IReadOnlyList<string> sources, string destTemp, CancellationToken ct = default) =>
-        Task.Run(() =>
-        {
-            foreach (var s in sources) CheckNotSame(s, destTemp);
-            EnsureDestFolder(destTemp);
-            WithReadableSources(map =>
-            {
-                using var outDoc = NewDoc();
-                foreach (var s in sources)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    using var src = OpenImport(map(s));
-                    for (int i = 0; i < src.PageCount; i++) outDoc.AddPage(src.Pages[i]);
-                }
-                StripDanglingLinks(outDoc);
-                outDoc.Save(destTemp);
-            });
-        }, ct);
+        AssembleAsync([new PdfAssembly(destTemp, sources.Select(s => new PdfPart(s)).ToList())], null, ct);
 
     /// <summary>
     /// Builds several output PDFs from parts of other PDFs, opening each source only once (a 450 MB arch set
     /// takes seconds to open, so a per-package open would dominate). Parts with null Pages copy every page.
+    /// PDFsharp 6.2.4 can't copy some pages out of some arch sets ("The given key 'N 0' was not present"),
+    /// even after a re-save; an output that fails that way is built by PdfPig instead (same pages and text;
+    /// it may be larger and may drop some annotations).
     /// </summary>
     public Task AssembleAsync(IReadOnlyList<PdfAssembly> outputs, IProgress<int>? progress = null, CancellationToken ct = default) =>
-        Task.Run(() => WithReadableSources(map =>
+        Task.Run(() =>
         {
             var sources = new Dictionary<string, PdfDocument>(StringComparer.OrdinalIgnoreCase);
+            var bytes = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
             try
             {
                 int done = 0;
@@ -76,23 +46,15 @@ public sealed class PdfService : IPdfService
                     ct.ThrowIfCancellationRequested();
                     foreach (var part in o.Parts) CheckNotSame(part.Source, o.DestTemp);
                     EnsureDestFolder(o.DestTemp);
-                    using var outDoc = NewDoc();
-                    if (!string.IsNullOrEmpty(o.Title)) outDoc.Info.Title = o.Title;
-                    foreach (var part in o.Parts)
+                    try
                     {
-                        var full = map(part.Source); // also marks this source as the one being copied
-                        if (!sources.TryGetValue(full, out var src)) sources[full] = src = OpenImport(full);
-                        var pages = part.Pages ?? Enumerable.Range(0, src.PageCount).ToList();
-                        foreach (var p in pages)
-                        {
-                            ct.ThrowIfCancellationRequested();
-                            if (p < 0 || p >= src.PageCount)
-                                throw new ArgumentOutOfRangeException(nameof(outputs), $"Page {p} is outside 0..{src.PageCount - 1} of {part.Source}.");
-                            outDoc.AddPage(src.Pages[p]);
-                        }
+                        BuildWithPdfSharp(o, sources, ct);
                     }
-                    StripDanglingLinks(outDoc);
-                    outDoc.Save(o.DestTemp);
+                    catch (Exception e) when (IsPdfSharpReadBug(e))
+                    {
+                        BuildWithPdfPig(o, bytes, ct);
+                        FallbackCount++;
+                    }
                     progress?.Report(++done);
                 }
             }
@@ -100,7 +62,60 @@ public sealed class PdfService : IPdfService
             {
                 foreach (var s in sources.Values) s.Dispose();
             }
-        }), ct);
+        }, ct);
+
+    /// <summary>Outputs built by the PdfPig fallback since this service was created (for logs and tests).</summary>
+    public int FallbackCount { get; private set; }
+
+    private static void BuildWithPdfSharp(PdfAssembly o, Dictionary<string, PdfDocument> sources, CancellationToken ct)
+    {
+        using var outDoc = NewDoc();
+        if (!string.IsNullOrEmpty(o.Title)) outDoc.Info.Title = o.Title;
+        foreach (var part in o.Parts)
+        {
+            var full = System.IO.Path.GetFullPath(part.Source);
+            if (!sources.TryGetValue(full, out var src)) sources[full] = src = OpenImport(full);
+            var pages = part.Pages ?? Enumerable.Range(0, src.PageCount).ToList();
+            foreach (var p in pages)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (p < 0 || p >= src.PageCount)
+                    throw new ArgumentOutOfRangeException(nameof(o), $"Page {p} is outside 0..{src.PageCount - 1} of {part.Source}.");
+                outDoc.AddPage(src.Pages[p]);
+            }
+        }
+        StripDanglingLinks(outDoc);
+        outDoc.Save(o.DestTemp);
+    }
+
+    private static void BuildWithPdfPig(PdfAssembly o, Dictionary<string, byte[]> bytes, CancellationToken ct)
+    {
+        var files = new List<byte[]>();
+        var pageLists = new List<IReadOnlyList<int>>();
+        foreach (var part in o.Parts)
+        {
+            ct.ThrowIfCancellationRequested();
+            var full = System.IO.Path.GetFullPath(part.Source);
+            if (!bytes.TryGetValue(full, out var b))
+            {
+                using var fs = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var ms = new MemoryStream();
+                fs.CopyTo(ms);
+                bytes[full] = b = ms.ToArray();
+            }
+            using var check = UglyToad.PdfPig.PdfDocument.Open(b);
+            var count = check.NumberOfPages;
+            var pages = part.Pages ?? Enumerable.Range(0, count).ToList();
+            foreach (var p in pages)
+                if (p < 0 || p >= count)
+                    throw new ArgumentOutOfRangeException(nameof(o), $"Page {p} is outside 0..{count - 1} of {part.Source}.");
+            files.Add(b);
+            pageLists.Add(pages.Select(p => p + 1).ToList()); // PdfPig pages are 1-based
+        }
+        var result = UglyToad.PdfPig.Writer.PdfMerger.Merge(files, pageLists);
+        using var outFs = new FileStream(o.DestTemp, FileMode.Create, FileAccess.Write); // safe-write-ok: DestTemp is the tool's own temp output, placed later by SafeFileWriter
+        outFs.Write(result, 0, result.Length);
+    }
 
     private static PdfDocument NewDoc()
     {
