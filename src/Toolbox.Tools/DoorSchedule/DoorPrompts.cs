@@ -114,14 +114,17 @@ public static class DoorPrompts
     public const string HandingId = "doors.read-handing";
     public const string ScopeId = "doors.cross-check-scope";
 
+    /// <summary>Pinned prompt versions (v2: live Golden Hotel run, see the prompt files' "changes" line).</summary>
+    public const string ExtractVersion = "2", HandingVersion = "2", ScopeVersion = "1";
+
     public static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
     private static ClaudeRequest Tiles(string id, IReadOnlyList<(byte[] Png, string Label)> tiles, string sheetName, string sheetText,
         string ask, PromptRegistry? registry)
     {
         if (tiles.Count == 0) throw new ArgumentException("At least one tile is required.", nameof(tiles));
-        // version "1" pinned: the tool's output is traced to this exact prompt text
-        var p = (registry ?? PromptRegistry.Default).Get(id, "1");
+        // versions pinned: the tool's output is traced to the exact prompt text
+        var p = (registry ?? PromptRegistry.Default).Get(id, ExtractVersion);
         var parts = new List<ClaudePart>();
         parts.AddRange(tiles.Select(t => (ClaudePart)new ImagePart(t.Png, t.Label)));
         parts.Add(new TextPart($"These {tiles.Count} tiles cover sheet {sheetName}. {ask}\n\nVECTOR TEXT OF THE SHEET (may be garbled; the images win):\n{sheetText}"));
@@ -137,7 +140,7 @@ public static class DoorPrompts
     public static ClaudeRequest ReadHanding(IReadOnlyList<(byte[] Png, string Label)> crops, IReadOnlyList<(string Door, string Location, string SecureSide)> doors,
         PromptRegistry? registry = null)
     {
-        var p = (registry ?? PromptRegistry.Default).Get(HandingId, "1");
+        var p = (registry ?? PromptRegistry.Default).Get(HandingId, HandingVersion);
         var parts = new List<ClaudePart>();
         parts.AddRange(crops.Select(c => (ClaudePart)new ImagePart(c.Png, c.Label)));
         parts.Add(new TextPart("DOORS (tag | location | stand on):\n" +
@@ -148,7 +151,7 @@ public static class DoorPrompts
     public static ClaudeRequest CrossCheckScope(IReadOnlyList<(byte[] Png, string Label)> scopeImages, string scopeText, string scheduleSummaryJson,
         PromptRegistry? registry = null)
     {
-        var p = (registry ?? PromptRegistry.Default).Get(ScopeId, "1");
+        var p = (registry ?? PromptRegistry.Default).Get(ScopeId, ScopeVersion);
         var parts = new List<ClaudePart>();
         parts.AddRange(scopeImages.Select(c => (ClaudePart)new ImagePart(c.Png, c.Label)));
         parts.Add(new TextPart("SCOPE (text lines):\n" + (scopeText.Length > 0 ? scopeText : "(none; see the images)") +

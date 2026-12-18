@@ -12,16 +12,17 @@ public sealed record PromptDefinition(
     int MaxTokens,
     bool CacheParts,
     string System,
-    string JsonSchema)
+    string JsonSchema,
+    string? Effort = null)
 {
     /// <summary>Builds the Claude request for this prompt (the run log records Id + Version).</summary>
     public ClaudeRequest ToRequest(IReadOnlyList<ClaudePart> parts, bool allowWebSearch = false, string? tierOverride = null) =>
-        new(Id, Version, System, parts, JsonSchema, tierOverride ?? Tier, MaxTokens, allowWebSearch, CacheParts);
+        new(Id, Version, System, parts, JsonSchema, tierOverride ?? Tier, MaxTokens, allowWebSearch, CacheParts, Effort);
 }
 
 /// <summary>
 /// Prompts are embedded resources under Prompts\, two files per version:
-///   &lt;id&gt;.v&lt;version&gt;.system.md   front matter (id, version, tier, max_tokens, cache_parts) + system text
+///   &lt;id&gt;.v&lt;version&gt;.system.md   front matter (id, version, tier, max_tokens, cache_parts, optional effort) + system text
 ///   &lt;id&gt;.v&lt;version&gt;.schema.json  JSON schema of the answer
 /// A prompt is never edited in place once shipped: a change is a new version file, so every
 /// output can be traced to the exact prompt text that produced it.
@@ -90,7 +91,8 @@ public sealed class PromptRegistry
             MaxTokens: int.TryParse(meta.GetValueOrDefault("max_tokens"), out var mt) ? mt : 8000,
             CacheParts: bool.TryParse(meta.GetValueOrDefault("cache_parts"), out var cp) && cp,
             System: body,
-            JsonSchema: schema);
+            JsonSchema: schema,
+            Effort: meta.TryGetValue("effort", out var ef) && ef.Length > 0 ? ef : null);
     }
 
     private static string Read(Assembly a, string name)

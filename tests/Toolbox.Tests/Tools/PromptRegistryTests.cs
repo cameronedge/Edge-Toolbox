@@ -14,9 +14,12 @@ public class PromptRegistryTests
     {
         var reg = PromptRegistry.Default;
         var ex = reg.Get("materials.extract-finish-schedule");
-        Assert.Equal("1", ex.Version);
+        Assert.Equal("2", ex.Version);
         Assert.Equal("deep", ex.Tier);
-        Assert.True(ex.CacheParts);
+        Assert.False(ex.CacheParts);
+        Assert.Equal("low", ex.Effort);
+        Assert.True(reg.Get("materials.extract-finish-schedule", "1").CacheParts);
+        Assert.Null(reg.Get("materials.extract-finish-schedule", "1").Effort);
         Assert.Contains("FINISH SCHEDULE", ex.System);
         Assert.DoesNotContain("---", ex.System[..10]);
 
@@ -70,7 +73,7 @@ public class PromptRegistryTests
         var tiles = new List<(byte[], string)> { ([1, 2, 3], "A701 tile r0 c0"), ([4, 5, 6], "A701 tile r0 c1") };
         var req = MaterialsPrompts.ExtractFinishSchedule(tiles, "A701");
         Assert.Equal("materials.extract-finish-schedule", req.PromptId);
-        Assert.True(req.CacheParts);
+        Assert.False(req.CacheParts); Assert.Equal("low", req.Effort);
         Assert.Equal(3, req.Parts.Count);
 
         const string answer = """

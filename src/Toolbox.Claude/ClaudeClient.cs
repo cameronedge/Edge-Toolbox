@@ -14,7 +14,7 @@ public sealed class ClaudeClientOptions
     /// <summary>Override for tests or a proxy. Null = api.anthropic.com.</summary>
     public string? BaseUrl { get; init; }
     /// <summary>Max tokens for the one retry after a response was cut off at max_tokens.</summary>
-    public int MaxTokensRetryCap { get; init; } = 16_000;
+    public int MaxTokensRetryCap { get; init; } = 32_000;
     /// <summary>Opt in to server-side refusal fallbacks on the models that support them (claude-api skill default).</summary>
     public bool RefusalFallbacks { get; init; } = true;
     /// <summary>Max web searches per request when AllowWebSearch is set.</summary>
@@ -92,7 +92,8 @@ public sealed class ClaudeClient : IClaudeClient, IDisposable
             var servedModel = string.IsNullOrEmpty(message.Model.Raw()) ? model : message.Model.Raw();
             usage.Add(servedModel, message.Usage);
             Emit("usage", request.PromptId, $"model={servedModel} in={message.Usage.InputTokens} out={message.Usage.OutputTokens} " +
-                 $"cacheW={message.Usage.CacheCreationInputTokens ?? 0} cacheR={message.Usage.CacheReadInputTokens ?? 0}");
+                 $"cacheW={message.Usage.CacheCreationInputTokens ?? 0} cacheR={message.Usage.CacheReadInputTokens ?? 0} " +
+                 $"ws={message.Usage.ServerToolUse?.WebSearchRequests ?? 0} stop={message.StopReason?.Raw()}");
 
             var stop = message.StopReason?.Raw();
             if (stop == "refusal")
@@ -107,7 +108,12 @@ public sealed class ClaudeClient : IClaudeClient, IDisposable
                 return new ClaudeResult(text.Trim(), usage.ToUsage(model));
 
             Emit("invalid-output", request.PromptId, $"attempt={attempt} stop={stop} errors={lastErrors.Count}");
-            if (stop == "max_tokens") maxTokens = Math.Min(Math.Max(maxTokens * 2, maxTokens + 1), _options.MaxTokensRetryCap);
+            if (stop == "max_tokens")
+            {
+                // A retry with the same budget would be cut off again: pay for it only if the budget can grow.
+                if (maxTokens >= _options.MaxTokensRetryCap) break;
+                maxTokens = Math.Min(Math.Max(maxTokens * 2, maxTokens + 1), _options.MaxTokensRetryCap);
+            }
         }
         throw new ClaudeInvalidOutputException(request.PromptId, lastErrors, usage.ToUsage(model));
     }

@@ -207,8 +207,12 @@ public class ShopReviewTablesTests
     {
         var pairs = PromptRegistry.Default.Get(ShopReviewPrompts.PlanPairsId, "1");
         var review = PromptRegistry.Default.Get(ShopReviewPrompts.ReviewSheetId, "1");
+        var v2 = PromptRegistry.Default.Get(ShopReviewPrompts.ReviewSheetId, ShopReviewPrompts.ReviewSheetVersion);
         Assert.Equal("deep", review.Tier);
         Assert.True(review.CacheParts);
+        Assert.Equal("deep", v2.Tier);
+        Assert.False(v2.CacheParts); // live run: no cache reuse between sheets
+        Assert.Contains("sheet the view is actually on", v2.System);
         Assert.Equal("standard", pairs.Tier);
     }
 }
