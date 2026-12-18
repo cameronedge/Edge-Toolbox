@@ -119,7 +119,6 @@ public sealed class FinishHardwarePackageTool(
         var temp = Path.Combine(ctx.WorkFolder, $"materials-{Guid.NewGuid():N}.xlsx");
         using (var template = MaterialsPrompts.OpenTemplate())
             new MaterialsWorkbookWriter().Write(template, MaterialsReview.ToList(approved), rules, temp);
-        MaterialsWorkbookReader.RestoreUserColumns(temp, approved);
         ctx.Writer.EnsureFolder(Path.GetDirectoryName(workbookPath)!);
         var wbResult = await ctx.Writer.CommitAsync(temp, workbookPath, ct);
         ctx.Log.Output(wbResult);

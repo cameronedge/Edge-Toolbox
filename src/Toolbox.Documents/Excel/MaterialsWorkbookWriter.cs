@@ -6,8 +6,11 @@ namespace Toolbox.Documents.Excel;
 
 public sealed record MaterialRow(string Tag, string Desc);
 
-/// <summary>Hardware row. Quantity (col B) and MAT'L # (col E) are never written, so they are not fields.</summary>
-public sealed record HardwareRow(string Tag, string Um, string Desc);
+/// <summary>
+/// Hardware row. Qty (col B) and MAT'L # (col E) are the user's own columns: the pipeline never fills them, but values
+/// read from an existing list are carried here so a rewrite keeps them.
+/// </summary>
+public sealed record HardwareRow(string Tag, string Um, string Desc, string Qty = "", string MatlNo = "");
 
 public sealed record MaterialsList(IReadOnlyList<MaterialRow> Materials, IReadOnlyList<HardwareRow> Hardware);
 
@@ -63,7 +66,7 @@ public static class MaterialsHouseRuleChecker
 /// <summary>
 /// Fills a copy of "Materials Template.xlsx" (two tabs) the way write-materials.ps1 does, without Excel:
 ///   Materials: A TAG | B DESC.             (from row 2)
-///   Hardware:  A TAG | B (qty, blank) | C U/M | D DESC. | E MAT'L # (never filled)
+///   Hardware:  A TAG | B QTY (user's; kept) | C U/M | D DESC. | E MAT'L # (user's; kept)
 /// DESC columns wrap; every used row (header included) is <see cref="HouseRules.RowHeight"/> (20),
 /// or <see cref="HouseRules.WrappedRowHeight"/> (30) when the text wraps.
 /// Writes to a NEW temp path only; the caller commits it into the project with ISafeFileWriter.
@@ -101,10 +104,12 @@ public sealed class MaterialsWorkbookWriter
             foreach (var h in list.Hardware)
             {
                 hw.Cell(r, 1).SetValue(h.Tag.Trim());
-                // column B (quantity) stays blank on purpose
+                // column B (quantity): only the user's own value, carried over from an existing list
+                if (!string.IsNullOrWhiteSpace(h.Qty)) hw.Cell(r, 2).SetValue(h.Qty.Trim());
                 hw.Cell(r, 3).SetValue(string.IsNullOrWhiteSpace(h.Um) ? rules.UnknownValue : h.Um.Trim());
                 hw.Cell(r, 4).SetValue(h.Desc.Trim());
-                // column E (MAT'L #) is the user's own column: never filled
+                // column E (MAT'L #): the user's own column, never filled by the pipeline; kept on a rewrite
+                if (!string.IsNullOrWhiteSpace(h.MatlNo)) hw.Cell(r, 5).SetValue(h.MatlNo.Trim());
                 r++;
             }
             SetRowHeights(hw, descCol: 4, rules);
