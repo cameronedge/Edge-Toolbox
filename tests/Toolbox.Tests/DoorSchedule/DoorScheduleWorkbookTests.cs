@@ -9,11 +9,15 @@ namespace Toolbox.Tests.DoorSchedule;
 
 internal static class GoldenHotel
 {
-    private static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
-    public static string JsonPath => Path.Combine(Here(), "Data", "golden-hotel.json");
+    // Real project data: kept in the fixtures folder, never in the repo.
+    private const string DataDir = @"C:\dev\Toolbox-fixtures\GoldenHotel\DoorSchedule";
+    public static string JsonPath => Need(Path.Combine(DataDir, "golden-hotel.json"));
     /// <summary>What write-door-schedule.ps1 (Excel COM) produced from golden-hotel.json, 2026-12-17.</summary>
-    public static string ReferencePath => Path.Combine(Here(), "Data", "golden-hotel-reference-ps1.xlsx");
+    public static string ReferencePath => Need(Path.Combine(DataDir, "golden-hotel-reference-ps1.xlsx"));
     public static DoorScheduleData Load() => DoorScheduleData.FromJson(File.ReadAllText(JsonPath));
+
+    private static string Need(string path) => File.Exists(path) ? path
+        : throw new FileNotFoundException($"Door schedule fixture missing: {path} (fixtures are kept outside the repo).");
     public const string OutDir = @"C:\dev\Toolbox-fixtures\_out\w4p2";
 
     public static string Write(TempDir tmp, DoorScheduleData data, out DoorScheduleWriteResult result, string name = "out.xlsx")
