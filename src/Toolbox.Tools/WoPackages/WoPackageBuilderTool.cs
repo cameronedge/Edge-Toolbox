@@ -38,8 +38,8 @@ public sealed class WoPackageBuilderTool : ITool
         "followed by only the arch pages that work order references. You check the page list before anything is written.",
         "package", NeedsFullAutoCad: false,
         [
-            new(InputNarrative, "Scope narrative workbook", [".xlsx", ".xlsm"], FolderStandard.Narratives, "*Narrative*.xls*"),
-            new(InputArch, "Arch drawing set (combined PDF)", [".pdf"], FolderStandard.ArchPdfs, "*.pdf", PickLargestOrNewest: true),
+            new(InputNarrative, "Scope narrative", [".xlsx", ".xlsm"], FolderStandard.Narratives, "*Narrative*.xls*"),
+            new(InputArch, "Arch drawings", [".pdf"], FolderStandard.ArchPdfs, "*.pdf", PickLargestOrNewest: true),
         ]);
 
     public async Task<ToolOutcome> RunAsync(ToolRunContext ctx, CancellationToken ct = default)

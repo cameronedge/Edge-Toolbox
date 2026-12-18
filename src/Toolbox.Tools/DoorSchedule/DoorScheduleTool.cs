@@ -58,8 +58,8 @@ public sealed partial class DoorScheduleTool(IClaudeClient claude, IPdfService p
         "enlarged plans.",
         "door", NeedsFullAutoCad: false,
         [
-            new(InputPdf, "Arch drawing set (PDF with the door schedule)", [".pdf"], FolderStandard.ArchPdfs, "*.pdf"),
-            new(InputScope, "Edge scope lines (optional): screenshot, PDF or the narrative workbook",
+            new(InputPdf, "Arch drawings", [".pdf"], FolderStandard.ArchPdfs, "*.pdf"),
+            new(InputScope, "Edge scope lines",
                 [".png", ".jpg", ".jpeg", ".pdf", ".xlsx", ".xlsm"], FolderStandard.Narratives, "*Narrative*.xls*", Required: false),
         ]);
 

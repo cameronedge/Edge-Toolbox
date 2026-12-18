@@ -53,8 +53,8 @@ public sealed class FinishHardwarePackageTool(
         "CAD steps run only where full AutoCAD is installed.",
         "materials", NeedsFullAutoCad: false,
         [
-            new(InputPdf, "Arch set or millwork takeoff PDF", [".pdf"], FolderStandard.ArchPdfs, "*Takeoff*.pdf"),
-            new(InputNarrative, "Scope narrative workbook (optional, for a scope cross-check)", [".xlsx", ".xlsm"],
+            new(InputPdf, "Arch drawings or millwork takeoff", [".pdf"], FolderStandard.ArchPdfs, "*Takeoff*.pdf"),
+            new(InputNarrative, "Scope narrative", [".xlsx", ".xlsm"],
                 FolderStandard.Narratives, "*Narrative*.xls*", Required: false),
         ]);
 

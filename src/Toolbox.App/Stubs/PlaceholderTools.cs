@@ -15,7 +15,7 @@ public abstract class PlaceholderTool : ITool
     }
 
     protected static InputSpec ArchSet() => new(
-        "arch", "Arch drawing set (combined PDF)", [".pdf"], FolderStandard.ArchPdfs, "*.pdf");
+        "arch", "Arch drawings", [".pdf"], FolderStandard.ArchPdfs, "*.pdf");
     protected static InputSpec Narrative() => new(
         "narrative", "Scope narrative workbook", [".xlsx", ".xlsm"], FolderStandard.Narratives, "*Narrative*.xls*");
 }
@@ -53,7 +53,7 @@ public sealed class ShopDrawingReviewPlaceholder : PlaceholderTool
         "editable Bluebeam markups to 3 Internal Redlines.",
         "review", NeedsFullAutoCad: false,
         [
-            new("shop", "Shop drawing set (PDF)", [".pdf"], FolderStandard.ShopPdf, "*.pdf"),
+            new("shop", "Shop drawings", [".pdf"], FolderStandard.ShopPdf, "*.pdf"),
             ArchSet(),
             Narrative(),
         ]);
@@ -78,6 +78,6 @@ public sealed class DrawingHyperlinkerPlaceholder : PlaceholderTool
         "link", NeedsFullAutoCad: false,
         [
             ArchSet(),
-            new("shop", "Shop drawing set (PDF, optional)", [".pdf"], FolderStandard.ShopPdf, "*.pdf", Required: false),
+            new("shop", "Shop drawings", [".pdf"], FolderStandard.ShopPdf, "*.pdf", Required: false),
         ]);
 }

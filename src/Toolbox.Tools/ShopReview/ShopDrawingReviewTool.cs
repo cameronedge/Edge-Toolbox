@@ -64,9 +64,9 @@ public sealed class ShopDrawingReviewTool : ITool
         "Bluebeam clouds and callouts and a comment log in front. You pick the sheets and review every finding first.",
         "review", NeedsFullAutoCad: false,
         [
-            new(InputShop, "Shop drawing PDF", [".pdf"], FolderStandard.ShopPdf, "*.pdf", PickLargestOrNewest: false),
-            new(InputArch, "Arch drawing set (combined PDF)", [".pdf"], FolderStandard.ArchPdfs, "*.pdf", PickLargestOrNewest: false),
-            new(InputNarrative, "Scope narrative workbook (optional; or paste scope lines)", [".xlsx", ".xlsm"],
+            new(InputShop, "Shop drawings", [".pdf"], FolderStandard.ShopPdf, "*.pdf", PickLargestOrNewest: false),
+            new(InputArch, "Arch drawings", [".pdf"], FolderStandard.ArchPdfs, "*.pdf", PickLargestOrNewest: false),
+            new(InputNarrative, "Scope narrative", [".xlsx", ".xlsm"],
                 FolderStandard.Narratives, "*Narrative*.xls*", Required: false),
         ]);
 
