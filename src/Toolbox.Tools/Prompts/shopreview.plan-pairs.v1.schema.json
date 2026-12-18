@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["shop_sheets", "reviewer_notes"],
+  "properties": {
+    "shop_sheets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["page", "sheet", "title", "arch"],
+        "properties": {
+          "page": { "type": "integer" },
+          "sheet": { "type": ["string", "null"] },
+          "title": { "type": "string" },
+          "arch": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["sheet", "why"],
+              "properties": {
+                "sheet": { "type": "string" },
+                "why": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "reviewer_notes": { "type": "array", "items": { "type": "string" } }
+  }
+}
