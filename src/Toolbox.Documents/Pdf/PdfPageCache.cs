@@ -22,7 +22,7 @@ public sealed record PageSnapshot(PageFrame Frame, IReadOnlyList<SizedWord> Word
 /// </summary>
 public static class PdfPageCache
 {
-    private const int Version = 1;
+    private const int Version = 2; // 2: line segments merged
 
     public static string KeyOf(string pdfPath)
     {

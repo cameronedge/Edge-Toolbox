@@ -111,9 +111,101 @@ public static class ViewLocator
             if (!double.IsNaN(beside) && beside > a.TitleRight) a.Right = Math.Min(a.Right, beside);
         }
 
+        // Sparse viewports (a short elevation or a photo in a tall frame): start the area a little above the
+        // view's content instead of at the frame top, when the top third or more of the frame is empty.
+        foreach (var a in anchors)
+        {
+            double t0 = a.Top + 2, b0 = a.Box.Y - 0.5 * a.H;
+            if (b0 <= t0) continue;
+            double content = double.MaxValue;
+            foreach (var w in words)
+                if (w.Box.X >= a.Left && w.Box.X + w.Box.W <= a.Right && w.Box.Y > t0 && w.Box.Y < b0) content = Math.Min(content, w.Box.Y);
+            foreach (var l in hLines)
+                if (l.Y1 > t0 && l.Y1 < b0 && Math.Min(l.X2, a.Right) - Math.Max(l.X1, a.Left) > 0) content = Math.Min(content, l.Y1);
+            foreach (var l in vLines)
+                if (l.X1 > a.Left + 2 && l.X1 < a.Right - 2 && l.Y1 > t0 && l.Y1 < b0) content = Math.Min(content, l.Y1);
+            double height = a.Bottom - a.Top;
+            if (content == double.MaxValue || content - a.Top < 0.3 * height) continue;
+            a.Top = Math.Max(a.Top, content - Math.Max(0.25 * (a.Bottom - content), 3 * a.H));
+        }
+
         return anchors.Select(a => new ViewArea(a.Detail, a.Box,
                 new RectPt(a.Left, a.Top, Math.Max(10, a.Right - a.Left), Math.Max(10, a.Bottom - a.Top)), a.Title))
             .ToList();
+    }
+
+    /// <summary>
+    /// Named regions without a detail number: schedule tables ("DOOR SCHEDULE (GUESTROOM LEVELS 2-4)": the table
+    /// below/around the title, from its row lines) and boxed panels titled at their top-left ("DOOR TYPES").
+    /// Detail is "" for these; <see cref="ViewArea.Title"/> is the title text.
+    /// </summary>
+    public static List<ViewArea> FindRegions(IReadOnlyList<SizedWord> words, IReadOnlyList<PageLine> lines, double pageW, double pageH)
+    {
+        var res = new List<ViewArea>();
+        if (words.Count == 0) return res;
+        var sizes = words.Select(w => w.Size).Where(s => s > 0).OrderBy(s => s).ToList();
+        double median = sizes.Count > 0 ? sizes[sizes.Count / 2] : 10;
+        var hLines = lines.Where(l => l.IsHorizontal).ToList();
+        var vLines = lines.Where(l => l.IsVertical).ToList();
+
+        foreach (var tl in RefDetector.Lines(words))
+        {
+            var ws = tl.Spans.Select(s => words[s.Word]).ToList();
+            if (ws.Count == 0 || ws.Count > 8) continue;
+            if (ws.Any(w => w.Text.Any(char.IsLower)) || tl.Text.Contains(':') || tl.Text.Count(char.IsLetter) < 4) continue;
+            var box = Union(ws.Select(w => w.Box));
+            double h = box.H;
+            if (ws.Max(w => w.Size) < median) continue;
+            double cx = Cx(box);
+            RectPt? area = null;
+            if (System.Text.RegularExpressions.Regex.IsMatch(tl.Text, @"\bSCHEDULE\b"))
+            {
+                // Row lines crossing the title's centre, starting at (or just below) the title, at row spacing.
+                var rows = hLines.Where(l => l.X1 <= cx && l.X2 >= cx && l.Length >= 2 * box.W && l.Y1 >= box.Y - 2 * h)
+                                 .OrderBy(l => l.Y1).ToList();
+                var table = new List<PageLine>();
+                foreach (var l in rows)
+                {
+                    if (table.Count == 0) { if (l.Y1 > box.Y + box.H + 3 * h) break; table.Add(l); continue; }
+                    if (l.Y1 - table[^1].Y1 > Math.Max(8 * h, 60)) break;
+                    table.Add(l);
+                }
+                if (table.Count >= 3)
+                {
+                    double x1 = table.Min(l => Math.Min(l.X1, l.X2)), x2 = table.Max(l => Math.Max(l.X1, l.X2));
+                    double top = Math.Min(box.Y, table[0].Y1), bottom = table[^1].Y1;
+                    area = new RectPt(Math.Min(x1, box.X), top, Math.Max(x2, box.X + box.W) - Math.Min(x1, box.X), bottom - top);
+                }
+            }
+            else
+            {
+                // A panel: border lines just above and left of the title, then the box's right and bottom sides.
+                bool Spans(PageLine l, double y0, double y1) => Math.Min(l.Y1, l.Y2) <= y0 && Math.Max(l.Y1, l.Y2) >= y1;
+                bool SpansX(PageLine l, double x0, double x1) => Math.Min(l.X1, l.X2) <= x0 && Math.Max(l.X1, l.X2) >= x1;
+                var top = hLines.Where(l => l.Y1 <= box.Y && box.Y - l.Y1 <= 4 * h && SpansX(l, box.X, box.X + box.W)).Select(l => l.Y1).DefaultIfEmpty(double.NaN).Max();
+                var leftLine = vLines.Where(l => l.X1 <= box.X && box.X - l.X1 <= 6 * h && Spans(l, box.Y, box.Y + box.H)).OrderByDescending(l => l.X1).FirstOrDefault();
+                if (double.IsNaN(top) || leftLine.Length == 0) continue;
+                var rightLine = vLines.Where(l => l.X1 >= box.X + box.W && Spans(l, box.Y, box.Y + box.H)).OrderBy(l => l.X1).FirstOrDefault();
+                if (rightLine.Length == 0) continue;
+                double left = leftLine.X1, right = rightLine.X1, width = right - left;
+                // Bottom: a line across the whole box, or where its sides end (a line drawn inside the panel, such
+                // as the floor line of a door elevation, does not close it).
+                double sides = Math.Min(Math.Max(leftLine.Y1, leftLine.Y2), Math.Max(rightLine.Y1, rightLine.Y2));
+                var bottom = hLines.Where(l => l.Y1 > box.Y + box.H + 4 * h && SpansX(l, left + 0.02 * width, right - 0.02 * width))
+                                   .Select(l => l.Y1).DefaultIfEmpty(double.NaN).Min();
+                if (sides > box.Y + box.H + 4 * h && (double.IsNaN(bottom) || sides < bottom)) bottom = sides;
+                if (double.IsNaN(bottom) || width < box.W + 2 * h) continue;
+                // A panel title has at least two words and is the first text in its box (not a line of the notes in it).
+                if (ws.Count < 2 || ws.Max(w => w.Size) < 1.2 * median) continue;
+                double l0 = left, t0 = top, r0 = right;
+                if (words.Any(w => w.Box.Y + w.Box.H < box.Y + 0.2 * h && w.Box.Y > t0 && w.Box.X >= l0 && w.Box.X + w.Box.W <= r0)) continue;
+                area = new RectPt(left, top, width, bottom - top);
+            }
+            if (area is not { } a || a.W * a.H > 0.5 * pageW * pageH || a.W < 10 || a.H < 10) continue;
+            if (res.Any(r => Math.Abs(r.Area.X - a.X) < 2 && Math.Abs(r.Area.Y - a.Y) < 2 && Math.Abs(r.Area.W - a.W) < 2)) continue;
+            res.Add(new ViewArea("", box, a, string.Join(" ", ws.Select(w => w.Text))));
+        }
+        return res;
     }
 
     private static List<Anchor> FindAnchors(IReadOnlyList<SizedWord> words, double pageW, double pageH, string? ownSheet)
@@ -164,7 +256,9 @@ public static class ViewLocator
         {
             double gap = n.Box.X - (w.Box.X + w.Box.W);
             if (gap < -1 || gap > 1.2 * n.Box.H || w.Box.X >= n.Box.X) continue;
-            if (w.Size < 0.4 * n.Size) continue;
+            // Only text of about the same size counts ("LEVEL 2"); the end of the title of the view to the left
+            // (half the size of a view number) does not.
+            if (w.Size < 0.75 * n.Size) continue;
             if (Math.Abs((w.Box.Y + w.Box.H) - (n.Box.Y + n.Box.H)) <= 0.5 * n.Box.H || Math.Abs(w.Box.Y - n.Box.Y) <= 0.3 * n.Box.H) return true;
         }
         return false;

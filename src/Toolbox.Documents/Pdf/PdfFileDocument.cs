@@ -237,15 +237,17 @@ public sealed class PdfFileDocument : IPdfDocument
         try
         {
             double min = Math.Min(page.Width, page.Height) * LongLineFraction;
-            var list = new List<PageLine>();
+            // Axis-aligned segments (y' = h - y), merged when collinear and touching: table rows drawn cell by cell
+            // become one row line. Only merged lines of at least `min` are kept.
+            var hor = new List<(double Pos, double A, double B)>();
+            var ver = new List<(double Pos, double A, double B)>();
             void Add(double x1, double y1, double x2, double y2)
             {
-                bool hor = Math.Abs(y1 - y2) < 0.75, ver = Math.Abs(x1 - x2) < 0.75;
-                if (!hor && !ver) return;
-                if (Math.Abs(x1 - x2) + Math.Abs(y1 - y2) < min) return;
-                list.Add(hor
-                    ? new PageLine(Math.Min(x1, x2), h - y1, Math.Max(x1, x2), h - y1)
-                    : new PageLine(x1, h - Math.Max(y1, y2), x1, h - Math.Min(y1, y2)));
+                bool isH = Math.Abs(y1 - y2) < 0.75, isV = Math.Abs(x1 - x2) < 0.75;
+                if (!isH && !isV) return;
+                if (Math.Abs(x1 - x2) + Math.Abs(y1 - y2) < 2) return;
+                if (isH) hor.Add((h - y1, Math.Min(x1, x2), Math.Max(x1, x2)));
+                else ver.Add((x1, h - Math.Max(y1, y2), h - Math.Min(y1, y2)));
             }
             foreach (var path in page.Paths)
             {
@@ -269,11 +271,30 @@ public sealed class PdfFileDocument : IPdfDocument
                     }
                 }
             }
+            var list = new List<PageLine>();
+            foreach (var (pos, a, b) in Merge(hor, min)) list.Add(new PageLine(a, pos, b, pos));
+            foreach (var (pos, a, b) in Merge(ver, min)) list.Add(new PageLine(pos, a, pos, b));
             return list;
         }
         catch (Exception)
         {
             return [];
+        }
+    }
+
+    /// <summary>Joins collinear segments (same position within 0.5 pt) that touch or overlap (gap up to 1 pt).</summary>
+    private static IEnumerable<(double Pos, double A, double B)> Merge(List<(double Pos, double A, double B)> segs, double min)
+    {
+        foreach (var g in segs.GroupBy(s => Math.Round(s.Pos * 2)))
+        {
+            var run = g.OrderBy(s => s.A).ToList();
+            double pos = run[0].Pos, a = run[0].A, b = run[0].B;
+            for (int i = 1; i <= run.Count; i++)
+            {
+                if (i < run.Count && run[i].A <= b + 1.0) { b = Math.Max(b, run[i].B); continue; }
+                if (b - a >= min) yield return (pos, a, b);
+                if (i < run.Count) { pos = run[i].Pos; a = run[i].A; b = run[i].B; }
+            }
         }
     }
 
