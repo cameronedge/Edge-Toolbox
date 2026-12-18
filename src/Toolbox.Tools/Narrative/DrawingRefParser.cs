@@ -5,9 +5,10 @@ namespace Toolbox.Tools.Narrative;
 /// <summary>
 /// One drawing reference: detail/section/elevation number (null = whole sheet) on a sheet.
 /// Raw is the text it came from. Inferred = built from a details-only line followed by a bare
-/// sheet line (e.g. "2-3-4\nA750"), which a person should glance at.
+/// sheet line (e.g. "2-3-4\nA750"), which a person should glance at. InsideRange = a sheet between the ends of a
+/// sheet range ("A501 - A546"); a missing one is not an error (ranges skip numbers).
 /// </summary>
-public sealed record DrawingRef(string? Detail, string Sheet, string Raw, bool Inferred = false)
+public sealed record DrawingRef(string? Detail, string Sheet, string Raw, bool Inferred = false, bool InsideRange = false)
 {
     public override string ToString() => Detail is null ? Sheet : $"{Detail}/{Sheet}";
 }
@@ -38,6 +39,9 @@ public static partial class DrawingRefParser
     // A bare sheet needs 2+ digits ("A710") or a dotted number ("A7.10"), so words like "A1" are not taken as sheets.
     [GeneratedRegex($@"(?<![\w/.])(?<s>[A-Z]{{1,3}}-?(?:\d{{1,4}}\.\d{{1,3}}|\d{{2,4}}))(?![\w/]|\.\d)", RegexOptions.IgnoreCase)]
     private static partial Regex BareSheetRx();
+
+    [GeneratedRegex(@"(?<![\w/.])(?<p>[A-Z]{1,3})(?<n1>\d{2,4})\s*(?:-|\sTO\s|\sTHRU\s)\s*\k<p>(?<n2>\d{2,4})(?![\w/.])", RegexOptions.IgnoreCase)]
+    private static partial Regex SheetRangeRx();
 
     [GeneratedRegex($@"^\s*(?<d>{Detail}(?:{Sep}{Detail})*)\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex DetailsOnlyRx();
@@ -77,6 +81,17 @@ public static partial class DrawingRefParser
                 var sheet = NormalizeSheet(m.Groups["s"].Value);
                 foreach (var d in ExpandDetails(m.Groups["d"].Value))
                     refs.Add(new DrawingRef(d, sheet, m.Value.Trim()));
+                rest = rest.Replace(m.Value, " ");
+            }
+            // Sheet ranges: "A501 - A546", "ID134-ID137" (every sheet in between, at most 100).
+            foreach (Match m in SheetRangeRx().Matches(rest))
+            {
+                int n1 = int.Parse(m.Groups["n1"].Value), n2 = int.Parse(m.Groups["n2"].Value);
+                if (n2 <= n1 || n2 - n1 > 100) continue;
+                var prefix = m.Groups["p"].Value.ToUpperInvariant();
+                int width = m.Groups["n1"].Value.Length;
+                for (int n = n1; n <= n2; n++)
+                    refs.Add(new DrawingRef(null, prefix + n.ToString().PadLeft(width, '0'), m.Value.Trim(), InsideRange: n != n1 && n != n2));
                 rest = rest.Replace(m.Value, " ");
             }
             foreach (Match m in BareSheetRx().Matches(rest))

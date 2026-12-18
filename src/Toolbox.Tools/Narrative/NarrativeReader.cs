@@ -61,58 +61,78 @@ public sealed record NarrativeReadResult(
 public sealed class NarrativeLayoutException(string message) : Exception(message);
 
 /// <summary>
-/// Reads the scope narrative workbook (WACC layout) through a COLUMN ALLOW-LIST.
-/// "Workbook Narrative": A Dwg No, B Prod No, C description, F floor plan page,
-/// G elevation/detail/section, H furnished, I installed, K area, L Edge scope code,
-/// M unit of measure, N total unit count. Column J ("Total All Bldgs") is PRICING and is
-/// never requested; D/E are not needed and are not requested either.
+/// Reads the scope narrative workbook through a COLUMN MAP found from the column titles (see <see cref="NarrativeLayout"/>).
+/// Standard (WACC) layout: "Workbook Narrative" A Dwg No, B Prod No, C description, F floor plan page,
+/// G elevation/detail/section, H furnished, I installed, K area, L Edge scope code, M unit of measure,
+/// N total unit count; J ("Total All Bldgs") and O onwards are PRICING and are never requested.
+/// Other layouts are mapped by title meaning; the pricing guard (money titles, currency-formatted numbers, column J,
+/// the pricing block) runs on titles and number formats before any value is read, and only mapped, non-excluded
+/// columns are ever requested.
 /// "Drafting WO Builder": A Dwg No, B Description.
-/// Before using any row, the reader checks the column titles; if a requested column's title
-/// looks like money (or the layout moved), it stops instead of reading on.
 /// </summary>
 public sealed partial class NarrativeReader(IExcelService excel)
 {
     public const string NarrativeSheet = "Workbook Narrative";
     public const string BuilderSheet = "Drafting WO Builder";
 
+    /// <summary>The standard layout's columns (J and O+ are pricing and never requested).</summary>
     public static readonly IReadOnlyList<string> NarrativeColumns = ["A", "B", "C", "F", "G", "H", "I", "K", "L", "M", "N"];
     public static readonly IReadOnlyList<string> BuilderColumns = ["A", "B"];
 
-    /// <summary>Expected title fragments (row above the data, WACC row 6). Checked case-insensitively.</summary>
-    private static readonly (string Col, string Contains)[] ExpectedTitles =
-    [
-        ("F", "FLOOR PLAN"),
-        ("G", "ELEVATION"),
-        ("K", "AREA"),
-        ("L", "SCOPE"),
-        ("M", "UNIT OF MEASURE"),
-        ("N", "UNIT COUNT"),
-    ];
+    /// <summary>Looks at the titles and proposes a column map (nothing past the guard is read).</summary>
+    public NarrativeInspection Inspect(string path)
+    {
+        var sheets = excel.SheetNames(path);
+        var sheet = sheets.FirstOrDefault(s => s.Equals(NarrativeSheet, StringComparison.OrdinalIgnoreCase))
+            ?? throw new NarrativeLayoutException(
+                $"The workbook has no '{NarrativeSheet}' sheet. Pick the scope narrative workbook (8 Narratives), or rename its scope sheet to '{NarrativeSheet}'.");
+        return NarrativeLayout.Inspect(excel, path, sheet);
+    }
 
-    [GeneratedRegex(@"\$|PRICE|PRICING|COST|AMOUNT|TOTAL ALL|SELL|MARGIN|BID", RegexOptions.IgnoreCase)]
-    private static partial Regex MoneyTitleRx();
-
+    /// <summary>Reads with the map found from the titles. Throws when a required column (Dwg No, description) can't be found.</summary>
     public NarrativeReadResult Read(string path)
     {
+        var ins = Inspect(path);
+        if (ins.Undecided.Count > 0) throw new NarrativeLayoutException(MissingMessage(ins.Undecided));
+        var res = Read(path, ins.Map);
+        return res with { Warnings = ins.Warnings.Concat(res.Warnings).ToList() };
+    }
+
+    public static string MissingMessage(IReadOnlyList<NarrativeRole> missing) =>
+        "The narrative has no " + string.Join(" and no ", missing.Select(r => r switch
+        {
+            NarrativeRole.WorkOrder => "work order number column (titled 'Dwg No', holding numbers like A-04)",
+            NarrativeRole.Description => "description column (titled 'Description' or 'PROJECT')",
+            _ => $"'{NarrativeLayout.Label(r)}' column",
+        })) + ". Add the title above that column in the narrative, or pick the column when the Toolbox asks.";
+
+    /// <summary>Reads the work orders with a confirmed map. Only the map's columns are requested, and never a pricing one.</summary>
+    public NarrativeReadResult Read(string path, NarrativeColumnMap map)
+    {
+        foreach (var r in NarrativeLayout.Required)
+            if (map.Col(r) is null) throw new NarrativeLayoutException(MissingMessage([r]));
+        foreach (var (role, col) in map.Columns)
+            if (map.IsExcludedForPricing(col))
+                throw new NarrativeLayoutException($"Column {col} is a pricing column and can't be read as '{NarrativeLayout.Label(role)}'.");
+
         var warnings = new List<string>();
         var sheets = excel.SheetNames(path);
-        if (!sheets.Contains(NarrativeSheet, StringComparer.OrdinalIgnoreCase))
-            throw new NarrativeLayoutException($"Sheet '{NarrativeSheet}' not found.");
+        var sheet = sheets.FirstOrDefault(s => s.Equals(NarrativeSheet, StringComparison.OrdinalIgnoreCase))
+            ?? throw new NarrativeLayoutException($"The workbook has no '{NarrativeSheet}' sheet.");
+        foreach (var role in Enum.GetValues<NarrativeRole>().Where(r => map.Col(r) is null && r is not NarrativeRole.ProdNo))
+            warnings.Add($"The narrative has no '{NarrativeLayout.Label(role)}' column; that field is left blank.");
 
-        var rows = excel.ReadRows(path, NarrativeSheet, NarrativeColumns);
-        string V(IReadOnlyDictionary<string, string> r, string c) => r.TryGetValue(c, out var v) ? v.Trim() : "";
-
-        int headerIdx = -1;
-        for (int i = 0; i < rows.Count; i++)
-            if (string.Equals(V(rows[i], "A"), "Dwg No", StringComparison.OrdinalIgnoreCase)) { headerIdx = i; break; }
-        if (headerIdx < 0) throw new NarrativeLayoutException("No header row with 'Dwg No' in column A.");
-
-        CheckTitles(rows, headerIdx, V);
+        var cols = map.Columns.Values.Distinct().ToList();
+        var rows = excel.ReadRows(path, sheet, cols, map.DataStartRow);
+        var blank = map.BlankCells.ToDictionary(kv => kv.Key, kv => kv.Value.Select(x => x.ToString()).ToHashSet(), StringComparer.Ordinal);
+        string V(IReadOnlyDictionary<string, string> r, NarrativeRole role) =>
+            map.Col(role) is { } c && r.TryGetValue(c, out var v)
+            && !(blank.TryGetValue(c, out var b) && b.Contains(r.GetValueOrDefault("#") ?? "")) ? v.Trim() : "";
 
         var wos = new List<WorkOrder>();
         string? region = null;
         string? currentDwg = null, woDesc = null, section = null, woRegion = null;
-        int woRow = 0;
+        int woRow = 0, placeholderRows = 0;
         var sections = new List<string>();
         var lines = new List<NarrativeLine>();
 
@@ -124,19 +144,28 @@ public sealed partial class NarrativeReader(IExcelService excel)
             lines.Clear();
         }
 
-        string[] dataCols = ["F", "G", "H", "I", "K", "L", "M", "N"];
-        for (int i = headerIdx + 1; i < rows.Count; i++)
+        NarrativeRole[] dataRoles = [NarrativeRole.FloorPlan, NarrativeRole.Elevation, NarrativeRole.Furnished, NarrativeRole.Installed,
+            NarrativeRole.Area, NarrativeRole.ScopeCode, NarrativeRole.UnitOfMeasure, NarrativeRole.Quantity];
+        for (int i = 0; i < rows.Count; i++)
         {
             var r = rows[i];
-            var a = V(r, "A");
-            var c = V(r, "C");
-            bool dataEmpty = dataCols.All(col => V(r, col).Length == 0);
-            int rowNo = int.TryParse(V(r, "#"), out var rn) ? rn : i + 1;
+            var a = V(r, NarrativeRole.WorkOrder);
+            var c = V(r, NarrativeRole.Description);
+            bool dataEmpty = dataRoles.All(role => V(r, role).Length == 0);
+            int rowNo = int.TryParse(r.GetValueOrDefault("#"), out var rn) ? rn : map.DataStartRow + i;
+
+            // Repeated title rows (a second section header) and the Dwg No row itself are not scope.
+            if (NarrativeLayout.IsWoHeader(a) || NarrativeLayout.RoleOf(V(r, NarrativeRole.FloorPlan)) == NarrativeRole.FloorPlan)
+            {
+                if (c.Length > 0 && NarrativeLayout.RoleOf(c) is null) region = c;
+                continue;
+            }
+            if (NarrativeLayout.IsNoWorkOrder(a)) { placeholderRows++; continue; }
 
             if (a.Length == 0)
             {
                 // Region heading ("Lobby - East") between WOs; anything else without a Dwg No is not WO scope.
-                if (c.Length > 0 && dataEmpty && V(r, "B").Length == 0) region = c;
+                if (c.Length > 0 && dataEmpty && V(r, NarrativeRole.ProdNo).Length == 0) region = c;
                 continue;
             }
 
@@ -153,7 +182,7 @@ public sealed partial class NarrativeReader(IExcelService excel)
                 if (prior != null)
                 {
                     wos.Remove(prior);
-                    woDesc = prior.Description;
+                    woDesc = prior.Description.Length > 0 ? prior.Description : null;
                     woRow = prior.HeaderRow;
                     woRegion = prior.Region;
                     sections.AddRange(prior.Sections);
@@ -163,7 +192,7 @@ public sealed partial class NarrativeReader(IExcelService excel)
 
             if (c.Length > 0 && dataEmpty)
             {
-                // Only A and C filled: the WO title (first time) or a section heading inside the WO.
+                // Only Dwg No and description filled: the WO title (first time) or a section heading inside the WO.
                 if (woDesc == null) woDesc = c;
                 else sections.Add(c);
                 section = c;
@@ -171,43 +200,36 @@ public sealed partial class NarrativeReader(IExcelService excel)
             }
             if (c.Length == 0 && dataEmpty) continue;
 
-            var fp = DrawingRefParser.Parse(V(r, "F"));
-            var el = DrawingRefParser.Parse(V(r, "G"));
+            var fpText = V(r, NarrativeRole.FloorPlan);
+            var elText = V(r, NarrativeRole.Elevation);
+            var fp = DrawingRefParser.Parse(fpText);
+            var el = DrawingRefParser.Parse(elText);
             lines.Add(new NarrativeLine(
-                rowNo, a, NullIfEmpty(V(r, "B")), c, section,
-                V(r, "F"), V(r, "G"), fp.Refs, el.Refs, fp.Unparsed.Concat(el.Unparsed).ToList(),
-                V(r, "H"), V(r, "I"), V(r, "K"), V(r, "L"), V(r, "M"), V(r, "N")));
+                rowNo, a, NullIfEmpty(V(r, NarrativeRole.ProdNo)), c, section,
+                fpText, elText, fp.Refs, el.Refs, fp.Unparsed.Concat(el.Unparsed).ToList(),
+                V(r, NarrativeRole.Furnished), V(r, NarrativeRole.Installed), V(r, NarrativeRole.Area),
+                V(r, NarrativeRole.ScopeCode), V(r, NarrativeRole.UnitOfMeasure), V(r, NarrativeRole.Quantity)));
         }
         Flush();
+        if (placeholderRows > 0)
+            warnings.Add($"{placeholderRows} row(s) have no work order yet (Dwg No 'NA'); they were skipped.");
+
+        var builder = ReadBuilder(path, sheets, warnings);
+
+        // A WO without a title row takes its description from the WO builder sheet.
+        var byNo = builder.GroupBy(b => b.DwgNo, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Description, StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < wos.Count; i++)
+            if (wos[i].Description.Length == 0 && byNo.TryGetValue(wos[i].DwgNo, out var bd) && bd.Length > 0)
+                wos[i] = wos[i] with { Description = bd };
 
         foreach (var w in wos.Where(w => w.Description.Length == 0))
-            warnings.Add($"{w.DwgNo}: no title row (a row with only Dwg No and description).");
+            warnings.Add($"{w.DwgNo}: no title row (a row with only Dwg No and description) and not in '{BuilderSheet}'.");
         foreach (var w in wos)
             foreach (var u in w.Unparsed)
                 warnings.Add($"{w.DwgNo}: reference text not understood: \"{u}\"");
 
-        var builder = ReadBuilder(path, sheets, warnings);
         CrossCheck(wos, builder, warnings);
         return new NarrativeReadResult(wos, builder, warnings);
-    }
-
-    private static void CheckTitles(IReadOnlyList<IReadOnlyDictionary<string, string>> rows, int headerIdx,
-        Func<IReadOnlyDictionary<string, string>, string, string> v)
-    {
-        IReadOnlyDictionary<string, string>? titles = null;
-        for (int i = headerIdx - 1; i >= 0; i--)
-            if (v(rows[i], "F").Contains("FLOOR PLAN", StringComparison.OrdinalIgnoreCase)) { titles = rows[i]; break; }
-        if (titles == null) throw new NarrativeLayoutException("Column title row (with 'Floor Plan Page' in F) not found above the Dwg No header.");
-
-        foreach (var (col, contains) in ExpectedTitles)
-            if (!v(titles, col).Contains(contains, StringComparison.OrdinalIgnoreCase))
-                throw new NarrativeLayoutException($"Column {col} title is not '{contains}...'; the narrative layout changed, so it is not read.");
-        foreach (var col in NarrativeColumns.Where(c => c is not "A" and not "B" and not "C"))
-        {
-            var title = v(titles, col);
-            if (MoneyTitleRx().IsMatch(title))
-                throw new NarrativeLayoutException($"Column {col} looks like a pricing column; the narrative is not read.");
-        }
     }
 
     private IReadOnlyList<WoBuilderEntry> ReadBuilder(string path, IReadOnlyList<string> sheets, List<string> warnings)

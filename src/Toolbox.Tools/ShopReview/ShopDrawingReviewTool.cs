@@ -81,7 +81,7 @@ public sealed class ShopDrawingReviewTool : ITool
         ctx.Log.Input(archPath);
 
         // ---- scope ----
-        var (scopeText, scopeSource) = ReadScope(ctx);
+        var (scopeText, scopeSource) = await ReadScopeAsync(ctx, ct);
 
         // ---- 1. map both sets ----
         using var shop = _pdf.Open(shopPath);
@@ -207,7 +207,7 @@ public sealed class ShopDrawingReviewTool : ITool
 
     // ---------------- scope ----------------
 
-    private (string Text, string Source) ReadScope(ToolRunContext ctx)
+    private async Task<(string Text, string Source)> ReadScopeAsync(ToolRunContext ctx, CancellationToken ct)
     {
         var sb = new StringBuilder();
         var sources = new List<string>();
@@ -216,7 +216,7 @@ public sealed class ShopDrawingReviewTool : ITool
             ctx.Log.Input(narr);
             try
             {
-                var r = new NarrativeReader(_excel).Read(narr);
+                var r = await NarrativeLoader.LoadAsync(ctx, _excel, narr, _claude, _prompts, ct);
                 int n = 0;
                 foreach (var wo in r.WorkOrders)
                     foreach (var l in wo.Lines)
@@ -228,9 +228,9 @@ public sealed class ShopDrawingReviewTool : ITool
                     }
                 sources.Add($"NARRATIVE {Path.GetFileName(narr)} ({n} LINES)");
             }
-            catch (NarrativeLayoutException)
+            catch (NarrativeLayoutException ex)
             {
-                ctx.Log.Warning("The narrative layout was not recognised; it was not used.");
+                ctx.Log.Warning("The narrative was not used: " + ex.Message);
             }
         }
         if (ctx.Options.TryGetValue(OptionScopeText, out var pasted) && !string.IsNullOrWhiteSpace(pasted))

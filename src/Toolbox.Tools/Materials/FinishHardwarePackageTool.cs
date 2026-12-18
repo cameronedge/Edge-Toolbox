@@ -316,7 +316,7 @@ public sealed class FinishHardwarePackageTool(
     private async Task<ScopeDecisions> ReadScopeAsync(ToolRunContext ctx, IPdfDocument doc, IReadOnlyList<(int Page, string Name)> chosen,
         RunState state, List<string> notes, CancellationToken ct)
     {
-        state.NarrativeTags = ReadNarrativeTags(ctx);
+        state.NarrativeTags = await ReadNarrativeTagsAsync(ctx, ct);
         var images = new List<(byte[] Png, string Label)>();
         var text = new System.Text.StringBuilder();
         foreach (var p in FinishSheetFinder.FindTakeoffSummaryPages(doc))
@@ -367,15 +367,15 @@ public sealed class FinishHardwarePackageTool(
     /// <summary>Arch cabinet-hardware marks (AHD-01, CH-2, HW-04): kept as a scope question when the takeoff doesn't name them.</summary>
     public static bool IsCabinetHardwareMark(string mark) => CabinetHardwareRx.IsMatch(mark.Trim());
 
-    /// <summary>Tags named in the narrative descriptions (column C only; pricing is never read).</summary>
-    private HashSet<string> ReadNarrativeTags(ToolRunContext ctx)
+    /// <summary>Tags named in the narrative descriptions (mapped by title; pricing is never read).</summary>
+    private async Task<HashSet<string>> ReadNarrativeTagsAsync(ToolRunContext ctx, CancellationToken ct)
     {
         var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (!ctx.Inputs.TryGetValue(InputNarrative, out var path) || string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return set;
         ctx.Log.Input(path);
         try
         {
-            var n = new NarrativeReader(excel).Read(path);
+            var n = await NarrativeLoader.LoadAsync(ctx, excel, path, claude, _prompts, ct);
             foreach (var l in n.WorkOrders.SelectMany(w => w.Lines))
                 foreach (Match m in TagRx.Matches(l.Description.ToUpperInvariant()))
                     set.Add(m.Value);

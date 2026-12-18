@@ -1,3 +1,4 @@
+using Toolbox.Claude;
 using Toolbox.Core;
 using Toolbox.Documents;
 using Toolbox.Documents.Excel;
@@ -22,14 +23,16 @@ public sealed class WoPackageBuilderTool : ITool
     private readonly IExcelService _excel;
     private readonly IPdfService _pdf;
     private readonly Func<DateTime> _clock;
+    private readonly IClaudeClient? _claude; // only for the narrative header fallback (titles, never values)
 
     public WoPackageBuilderTool() : this(new ExcelService(), new PdfService()) { }
 
-    public WoPackageBuilderTool(IExcelService excel, IPdfService pdf, Func<DateTime>? clock = null)
+    public WoPackageBuilderTool(IExcelService excel, IPdfService pdf, Func<DateTime>? clock = null, IClaudeClient? claude = null)
     {
         _excel = excel;
         _pdf = pdf;
         _clock = clock ?? (() => DateTime.Now);
+        _claude = claude;
     }
 
     public ToolInfo Info { get; } = new(
@@ -52,10 +55,10 @@ public sealed class WoPackageBuilderTool : ITool
         ctx.Log.Input(narrPath);
         ctx.Log.Input(archPath);
 
-        // 1. Narrative (allow-listed columns only; no pricing).
+        // 1. Narrative (columns mapped by title, pricing guard first; no pricing is ever read).
         host.Progress("Reading the narrative...", 0.02);
         NarrativeReadResult narr;
-        try { narr = new NarrativeReader(_excel).Read(narrPath); }
+        try { narr = await NarrativeLoader.LoadAsync(ctx, _excel, narrPath, _claude, null, ct).ConfigureAwait(false); }
         catch (NarrativeLayoutException ex) { return Fail(ctx, $"The narrative was not read: {ex.Message}"); }
         if (narr.Warnings.Count > 0) ctx.Log.Warning($"Narrative: {narr.Warnings.Count} warning(s).");
         if (narr.WorkOrders.Count == 0 && narr.BuilderList.Count == 0) return Fail(ctx, "The narrative has no work orders.");
