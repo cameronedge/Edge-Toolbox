@@ -49,6 +49,15 @@ public sealed partial class DoorScheduleTool(IClaudeClient claude, IPdfService p
     public const double CropPt = 360; // enough of the room around the tag to tell which side is the bath / bedroom
     private const int MaxSheetText = 40000;
 
+    /// <summary>
+    /// Openings / set boxes per answer. A part this size is a few thousand output tokens, far under max_tokens, so a large
+    /// multifamily schedule is read in parts instead of one answer that gets cut off. A cut-off part keeps its complete
+    /// rows and the rest is read in parts half the size, down to the minimum.
+    /// </summary>
+    public const int DoorPartSize = 60, MinDoorPart = 8, SetPartSize = 12, MinSetPart = 2;
+    /// <summary>Guard against a model that keeps saying "more" without returning new rows.</summary>
+    public const int MaxParts = 100;
+
     private readonly PromptRegistry _prompts = prompts ?? PromptRegistry.Default;
 
     public ToolInfo Info { get; } = new(
@@ -93,8 +102,23 @@ public sealed partial class DoorScheduleTool(IClaudeClient claude, IPdfService p
             bool hasSets = Regex.IsMatch(text, @"HARDWARE\s+SET|HDW\s+SET|HW\s+SET", RegexOptions.IgnoreCase);
             ctx.Host.Progress($"Reading sheet {name} at high resolution ({i + 1} of {schedulePages.Count})...", 0.1 + 0.3 * i / schedulePages.Count);
             var tiles = await ScheduleTiler.RenderTilesAsync(doc, page, name, ct: ct);
-            if (hasDoors) doorEx.Add(DoorPrompts.ParseDoors((await AskAsync(ctx, DoorPrompts.ExtractDoorSchedule(tiles, name, text, _prompts), ct)).Json));
-            if (hasSets) setEx.Add(DoorPrompts.ParseSets((await AskAsync(ctx, DoorPrompts.ExtractHardwareSets(tiles, name, text, _prompts), ct)).Json));
+            if (hasDoors)
+            {
+                var m = new DoorPartMerger(name);
+                // a schedule with more tags than one part holds is read in parts from the start: cache the tiles
+                bool dense = DoorSheetFinder.TagLikeWords(doc, [page]).Count > DoorPartSize;
+                await ReadInPartsAsync(ctx, m, (read, limit) => DoorPrompts.ExtractDoorSchedule(tiles, name, text, read, limit, _prompts),
+                    "door schedule", "openings", name, DoorPartSize, MinDoorPart, dense, ct);
+                doorEx.Add(m.ToExtraction());
+            }
+            if (hasSets)
+            {
+                var m = new SetPartMerger();
+                bool dense = SetHeadingRx().Matches(text).Count > SetPartSize;
+                await ReadInPartsAsync(ctx, m, (read, limit) => DoorPrompts.ExtractHardwareSets(tiles, name, text, read, limit, _prompts),
+                    "hardware sets", "set boxes", name, SetPartSize, MinSetPart, dense, ct);
+                setEx.Add(m.ToExtraction());
+            }
         }
         var w = DoorScheduleLogic.Assemble(ctx.Project.Name, date, doorEx, setEx);
         foreach (var n in w.ReviewerNotes) ctx.Log.Warning("reader note: " + n);
@@ -195,9 +219,66 @@ public sealed partial class DoorScheduleTool(IClaudeClient claude, IPdfService p
 
     private async Task<ClaudeResult> AskAsync(ToolRunContext ctx, ClaudeRequest req, CancellationToken ct)
     {
-        var res = await claude.AskAsync(req, ct);
-        ctx.Log.Usage(res.Usage.Model, res.Usage.InputTokens, res.Usage.OutputTokens, res.Usage.CostUsd);
+        var res = await claude.AskLoggedAsync(ctx.Log, req, ct);
         return res;
+    }
+
+    [GeneratedRegex(@"HARDWARE\s+SET|HDW\s+SET|HW\s+SET", RegexOptions.IgnoreCase)]
+    private static partial Regex SetHeadingRx();
+
+    /// <summary>
+    /// Reads one sheet's door schedule or hardware sets in parts: each answer holds at most <paramref name="limit"/> rows
+    /// and is told which rows are already read; parts are merged and de-duplicated by the merger. An answer cut off at
+    /// max_tokens keeps its complete rows and the rest is asked for in smaller parts (never the same whole request again).
+    /// </summary>
+    private async Task ReadInPartsAsync(ToolRunContext ctx, IPartMerger merger, Func<IReadOnlyCollection<string>, int, ClaudeRequest> build,
+        string what, string unit, string sheet, int limit, int minLimit, bool cache, CancellationToken ct)
+    {
+        for (int part = 1; ; part++)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (part > MaxParts)
+            {
+                merger.Note($"the {what} was read in {MaxParts} parts and stopped there; check the sheet for {unit} that are missing");
+                return;
+            }
+            if (part > 1) ctx.Host.Progress($"Reading the {what} on {sheet}, part {part} ({merger.Keys.Count} {unit} so far)...", null);
+            var req = build(merger.Keys.ToList(), limit) with { CacheParts = cache };
+            ClaudeResult res;
+            try
+            {
+                res = await AskAsync(ctx, req, ct);
+            }
+            catch (ClaudeInvalidOutputException e) when (e.Truncated)
+            {
+                int kept = merger.Salvage(e.PartialText);
+                ctx.Log.Warning($"{what} on {sheet}: part {part} ({limit} {unit} max) was cut off at the answer limit; " +
+                                $"kept {kept} complete row(s), reading the rest in smaller parts");
+                if (kept == 0 && limit <= minLimit)
+                    throw new DoorScheduleReadException(
+                        $"The {what} on {sheet} is too large to read in one pass, and Claude's answer was still cut off when it was read " +
+                        $"{minLimit} {unit} at a time ({merger.Keys.Count} {unit} were read before it stopped). Nothing was written. " +
+                        $"Run it again; if it stops here again, split {sheet} so each schedule table is on its own PDF page and choose " +
+                        "those pages, or send the run log to the admin.", e);
+                limit = Math.Max(minLimit, limit / 2);
+                cache = true; // the next parts re-send the same tiles
+                continue;
+            }
+            catch (ClaudeInvalidOutputException e)
+            {
+                throw new DoorScheduleReadException(
+                    $"Claude's reading of the {what} on {sheet} came back malformed twice, so the run stopped ({merger.Keys.Count} {unit} " +
+                    "were read before it). Nothing was written. Run it again; if it keeps failing on this sheet, send the run log to the admin.", e);
+            }
+            int added = merger.Accept(res.Json, out bool more);
+            if (!more) return;
+            if (added == 0)
+            {
+                merger.Note($"the {what} said more {unit} remained but returned no new ones; check the sheet for {unit} that are missing");
+                return;
+            }
+            cache = true;
+        }
     }
 
     // ------------------------------------------------------------------ stage 1

@@ -283,4 +283,62 @@ public class ClaudeClientTests
             Assert.DoesNotContain("sk-test", e.Detail);
         }
     }
+
+    [Fact]
+    public async Task Truncated_answer_says_so_and_keeps_the_partial_text_for_the_caller()
+    {
+        const string cut = """{"rows":[{"mark":"WD-1","confidence":0.9},{"mark":"WD""";
+        var h = new FakeAnthropicHandler().EnqueueMessage(cut, stopReason: "max_tokens", input: 5000, output: 32_000);
+        using var c = NewClient(h);
+        var ex = await Assert.ThrowsAsync<ClaudeInvalidOutputException>(() => c.AskAsync(Req() with { MaxTokens = 32_000 }));
+        Assert.True(ex.Truncated);
+        Assert.Equal(cut, ex.PartialText);
+        Assert.Equal(32_000, ex.Usage.OutputTokens);
+        Assert.Contains("cut off", ex.Message);
+        Assert.DoesNotContain("byte", ex.Message);
+        Assert.Same(ex.Usage, ClaudeSpend.Of(ex));
+    }
+
+    [Fact]
+    public async Task Off_schema_answer_is_not_marked_truncated()
+    {
+        var h = new FakeAnthropicHandler().EnqueueMessage("not json").EnqueueMessage("not json");
+        using var c = NewClient(h);
+        var ex = await Assert.ThrowsAsync<ClaudeInvalidOutputException>(() => c.AskAsync(Req()));
+        Assert.False(ex.Truncated);
+        Assert.Null(ex.PartialText);
+    }
+
+    [Fact]
+    public async Task Refusal_carries_its_usage()
+    {
+        var h = new FakeAnthropicHandler().EnqueueMessage("", stopReason: "refusal", input: 3000, output: 10);
+        using var c = NewClient(h);
+        var ex = await Assert.ThrowsAsync<ClaudeRefusalException>(() => c.AskAsync(Req()));
+        Assert.Equal(3000, ClaudeSpend.Of(ex)!.InputTokens);
+    }
+
+    [Fact]
+    public async Task An_http_error_on_the_retry_still_reports_the_billed_first_attempt()
+    {
+        var h = new FakeAnthropicHandler()
+            .EnqueueMessage("not json", input: 4000, output: 500)
+            .EnqueueStatus(HttpStatusCode.BadRequest, errorType: "invalid_request_error");
+        using var c = NewClient(h);
+        var ex = await Assert.ThrowsAnyAsync<Exception>(() => c.AskAsync(Req()));
+        Assert.IsNotType<ClaudeInvalidOutputException>(ex);
+        var spent = ClaudeSpend.Of(ex);
+        Assert.NotNull(spent);
+        Assert.Equal(4000, spent!.InputTokens);
+        Assert.True(spent.CostUsd > 0);
+    }
+
+    [Fact]
+    public async Task An_http_error_before_any_answer_reports_no_spend()
+    {
+        var h = new FakeAnthropicHandler().EnqueueStatus(HttpStatusCode.BadRequest, errorType: "invalid_request_error");
+        using var c = NewClient(h);
+        var ex = await Assert.ThrowsAnyAsync<Exception>(() => c.AskAsync(Req()));
+        Assert.Null(ClaudeSpend.Of(ex));
+    }
 }

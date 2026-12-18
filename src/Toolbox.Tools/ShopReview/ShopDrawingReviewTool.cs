@@ -315,8 +315,7 @@ public sealed class ShopDrawingReviewTool : ITool
 
     private async Task<ClaudeResult> AskAsync(ToolRunContext ctx, ClaudeRequest req, CancellationToken ct)
     {
-        var res = await _claude.AskAsync(req, ct).ConfigureAwait(false);
-        ctx.Log.Usage(res.Usage.Model, res.Usage.InputTokens, res.Usage.OutputTokens, res.Usage.CostUsd);
+        var res = await _claude.AskLoggedAsync(ctx.Log, req, ct).ConfigureAwait(false);
         return res;
     }
 

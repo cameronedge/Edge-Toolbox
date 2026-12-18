@@ -1,0 +1,51 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sheet", "door_types", "doors", "more", "general_notes", "reviewer_notes"],
+  "properties": {
+    "sheet": { "type": ["string", "null"] },
+    "door_types": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "description", "frame"],
+        "properties": {
+          "key": { "type": "string", "minLength": 1 },
+          "description": { "type": "string" },
+          "frame": { "type": "string" }
+        }
+      }
+    },
+    "doors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["door", "unit", "unit_type", "level", "area", "location", "width", "height", "thickness", "slabs", "rating",
+                     "type", "hardware_set", "handing", "comments", "confidence"],
+        "properties": {
+          "door": { "type": "string", "minLength": 1 },
+          "unit": { "type": "string" },
+          "unit_type": { "type": "string" },
+          "level": { "type": "string" },
+          "area": { "type": "string" },
+          "location": { "type": "string" },
+          "width": { "type": "string" },
+          "height": { "type": "string" },
+          "thickness": { "type": "string" },
+          "slabs": { "type": "integer", "minimum": 1, "maximum": 4 },
+          "rating": { "type": "string" },
+          "type": { "type": "string" },
+          "hardware_set": { "type": "string" },
+          "handing": { "type": "string" },
+          "comments": { "type": "string" },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      }
+    },
+    "more": { "type": "boolean" },
+    "general_notes": { "type": "array", "items": { "type": "string" } },
+    "reviewer_notes": { "type": "array", "items": { "type": "string" } }
+  }
+}

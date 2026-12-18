@@ -81,8 +81,24 @@ public sealed class ClaudeClient : IClaudeClient, IDisposable
         };
 
         var usage = new UsageTotals();
+        try
+        {
+            return await AskLoopAsync(client, request, model, schemaDict, usage, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not ClaudeException && usage.HasSpend)
+        {
+            // An HTTP / network / cancellation failure after a billed attempt: that money is spent, so say how much.
+            ClaudeSpend.Attach(ex, usage.ToUsage(model));
+            throw;
+        }
+    }
+
+    private async Task<ClaudeResult> AskLoopAsync(AnthropicClient client, ClaudeRequest request, string model,
+        Dictionary<string, JsonElement> schemaDict, UsageTotals usage, CancellationToken ct)
+    {
         int maxTokens = request.MaxTokens;
         IReadOnlyList<string> lastErrors = [];
+        string? lastStop = null, lastText = null;
         for (int attempt = 1; attempt <= 2; attempt++)
         {
             ct.ThrowIfCancellationRequested();
@@ -97,7 +113,7 @@ public sealed class ClaudeClient : IClaudeClient, IDisposable
 
             var stop = message.StopReason?.Raw();
             if (stop == "refusal")
-                throw new ClaudeRefusalException(request.PromptId, message.StopDetails?.Category?.Raw());
+                throw new ClaudeRefusalException(request.PromptId, message.StopDetails?.Category?.Raw(), usage.ToUsage(model));
 
             var text = string.Concat(message.Content
                 .Select(b => b.TryPickText(out var t) ? t.Text : null)
@@ -107,15 +123,19 @@ public sealed class ClaudeClient : IClaudeClient, IDisposable
             if (lastErrors.Count == 0)
                 return new ClaudeResult(text.Trim(), usage.ToUsage(model));
 
+            lastStop = stop;
+            lastText = text;
             Emit("invalid-output", request.PromptId, $"attempt={attempt} stop={stop} errors={lastErrors.Count}");
             if (stop == "max_tokens")
             {
                 // A retry with the same budget would be cut off again: pay for it only if the budget can grow.
+                // Callers that can split the work (door schedule paging) send the cap and split instead.
                 if (maxTokens >= _options.MaxTokensRetryCap) break;
                 maxTokens = Math.Min(Math.Max(maxTokens * 2, maxTokens + 1), _options.MaxTokensRetryCap);
             }
         }
-        throw new ClaudeInvalidOutputException(request.PromptId, lastErrors, usage.ToUsage(model));
+        bool truncated = lastStop == "max_tokens";
+        throw new ClaudeInvalidOutputException(request.PromptId, lastErrors, usage.ToUsage(model), truncated, truncated ? lastText : null);
     }
 
     internal MessageCreateParams BuildParams(ClaudeRequest r, string model, int maxTokens, Dictionary<string, JsonElement> schema)
@@ -198,6 +218,8 @@ public sealed class ClaudeClient : IClaudeClient, IDisposable
         public decimal Cost;
         public string? Model;
 
+        public bool HasSpend => Input > 0 || Output > 0 || Cost > 0;
+
         public void Add(string model, BetaUsage u)
         {
             long cacheW = u.CacheCreationInputTokens ?? 0, cacheR = u.CacheReadInputTokens ?? 0;
@@ -235,19 +257,52 @@ public class ClaudeException(string message, Exception? inner = null) : Exceptio
 /// <summary>No usable API key.</summary>
 public sealed class ClaudeNotConfiguredException(string message, Exception? inner = null) : ClaudeException(message, inner);
 
-/// <summary>The model declined the request (stop_reason "refusal").</summary>
-public sealed class ClaudeRefusalException(string promptId, string? category)
+/// <summary>The model declined the request (stop_reason "refusal"). <see cref="Usage"/> is what the request cost.</summary>
+public sealed class ClaudeRefusalException(string promptId, string? category, ClaudeUsage? usage = null)
     : ClaudeException($"Claude declined the request for '{promptId}'{(category != null ? $" (category: {category})" : "")}.")
 {
     public string PromptId { get; } = promptId;
     public string? Category { get; } = category;
+    public ClaudeUsage? Usage { get; } = usage;
 }
 
-/// <summary>The answer did not match the schema after the one retry. Errors name JSON paths only.</summary>
-public sealed class ClaudeInvalidOutputException(string promptId, IReadOnlyList<string> errors, ClaudeUsage usage)
-    : ClaudeException($"Claude's answer for '{promptId}' did not match the schema after a retry: {string.Join("; ", errors.Take(5))}")
+/// <summary>
+/// The answer did not match the schema after the one retry. Errors name JSON paths only.
+/// <see cref="Truncated"/>: the last answer was cut off at max_tokens (too long for one answer, not a reading problem);
+/// then <see cref="PartialText"/> holds that cut-off answer so a caller can keep its complete rows. It is answer
+/// content: never log it.
+/// </summary>
+public sealed class ClaudeInvalidOutputException(string promptId, IReadOnlyList<string> errors, ClaudeUsage usage,
+    bool truncated = false, string? partialText = null)
+    : ClaudeException(truncated
+        ? $"Claude's answer for '{promptId}' was too long and was cut off before it finished."
+        : $"Claude's answer for '{promptId}' did not match the schema after a retry: {string.Join("; ", errors.Take(5))}")
 {
     public string PromptId { get; } = promptId;
     public IReadOnlyList<string> Errors { get; } = errors;
     public ClaudeUsage Usage { get; } = usage;
+    public bool Truncated { get; } = truncated;
+    public string? PartialText { get; } = partialText;
+}
+
+/// <summary>What a failed request had already cost, so the run log records the spend of failed runs too.</summary>
+public static class ClaudeSpend
+{
+    private const string Key = "Toolbox.Claude.Usage";
+
+    /// <summary>The usage billed before <paramref name="ex"/> was thrown, or null when nothing was billed.</summary>
+    public static ClaudeUsage? Of(Exception? ex) => ex switch
+    {
+        null => null,
+        ClaudeInvalidOutputException i => i.Usage,
+        ClaudeRefusalException r => r.Usage,
+        _ when ex.Data.Contains(Key) && ex.Data[Key] is ClaudeUsage u => u,
+        _ => null,
+    };
+
+    /// <summary>Records on a non-Claude exception (HTTP, network, cancel) what the request had cost before it failed.</summary>
+    public static void Attach(Exception ex, ClaudeUsage usage)
+    {
+        try { ex.Data[Key] = usage; } catch { /* Data can be read-only */ }
+    }
 }

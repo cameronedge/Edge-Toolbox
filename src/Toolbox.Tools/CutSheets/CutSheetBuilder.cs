@@ -300,8 +300,7 @@ public sealed class CutSheetBuilder : ICutSheetBuilder
 
     private async Task<ClaudeResult> AskAsync(ToolRunContext ctx, ClaudeRequest req, CancellationToken ct)
     {
-        var r = await _claude.AskAsync(req, ct).ConfigureAwait(false);
-        ctx.Log.Usage(r.Usage.Model, r.Usage.InputTokens, r.Usage.OutputTokens, r.Usage.CostUsd);
+        var r = await _claude.AskLoggedAsync(ctx.Log, req, ct).ConfigureAwait(false);
         return r;
     }
 
