@@ -58,6 +58,38 @@ public sealed partial class ToolPageViewModel : ObservableObject
     [ObservableProperty] public partial bool? ResultOk { get; private set; }
 
     public event EventHandler<bool>? RunningChanged;
+    /// <summary>Raised after the user saved Settings from this page (the shell refreshes its key status).</summary>
+    public event EventHandler? SettingsSaved;
+
+    public const string MissingKeyMessage =
+        "This tool uses Claude, and no API key is set on this PC. Open Settings, choose \"My own key\" (or \"Company key\" " +
+        "if your admin gave you one), paste the key and Save. Then run the tool again.";
+
+    /// <summary>True when the last run stopped because no Claude API key is set.</summary>
+    [ObservableProperty] public partial bool NeedsApiKey { get; private set; }
+
+    /// <summary>A missing key anywhere in the exception chain (tools may wrap it).</summary>
+    internal static bool IsMissingKey(Exception? ex)
+    {
+        for (var e = ex; e is not null; e = e.InnerException)
+        {
+            if (e is Toolbox.Claude.ClaudeNotConfiguredException) return true;
+            if (e is AggregateException agg && agg.InnerExceptions.Any(IsMissingKey)) return true;
+        }
+        return false;
+    }
+
+    [RelayCommand]
+    private void OpenSettings()
+    {
+        if (!_shell.Dialogs.ShowSettings()) return;
+        SettingsSaved?.Invoke(this, EventArgs.Empty);
+        if (NeedsApiKey)
+        {
+            NeedsApiKey = false;
+            ResultSummary = "Settings saved. Run the tool again.";
+        }
+    }
 
     public async Task SetProjectAsync(IProjectContext? project)
     {
@@ -83,7 +115,7 @@ public sealed partial class ToolPageViewModel : ObservableObject
     {
         if (Project is null) return;
         Log.Clear(); Outputs.Clear();
-        ResultSummary = null; ResultOk = null;
+        ResultSummary = null; ResultOk = null; NeedsApiKey = false;
         ProgressValue = 0; ProgressIndeterminate = true;
         IsRunning = true;
         RunningChanged?.Invoke(this, true);
@@ -119,6 +151,14 @@ public sealed partial class ToolPageViewModel : ObservableObject
             ResultSummary = "Cancelled. Anything already written was archived-on-replace, never deleted.";
             AppendLog("Cancelled.");
             scope.Gate("run", "cancelled");
+        }
+        catch (Exception ex) when (IsMissingKey(ex))
+        {
+            ResultOk = false;
+            NeedsApiKey = true;
+            ResultSummary = MissingKeyMessage;
+            AppendLog("Stopped: no Claude API key is set.");
+            scope.Gate("run", "no-api-key");
         }
         catch (Exception ex)
         {

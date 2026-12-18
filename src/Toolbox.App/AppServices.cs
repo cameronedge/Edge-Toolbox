@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Toolbox.App.Services;
+using Toolbox.App.Services.Updates;
 using Toolbox.App.ViewModels;
 using Toolbox.App.ViewModels.Admin;
 using Toolbox.Claude;
@@ -85,6 +86,11 @@ public static class AppServices
         // ---- Shell ----
         s.AddSingleton<ConnectionTester>();
         s.AddSingleton<CompanySettingsService>();
+        s.AddSingleton<AdminAccess>();
+        s.AddSingleton<UpdateTokenStore>(_ => new UpdateTokenStore(settings));
+        s.AddSingleton<VelopackUpdateService>();
+        s.AddSingleton<IUpdateService>(sp => sp.GetRequiredService<VelopackUpdateService>());
+        s.AddTransient<FirstRunViewModel>();
         s.AddSingleton<ThemeService>();
         s.AddSingleton<ReviewPresenter>();
         s.AddSingleton<IReviewPresenter>(sp => sp.GetRequiredService<ReviewPresenter>());

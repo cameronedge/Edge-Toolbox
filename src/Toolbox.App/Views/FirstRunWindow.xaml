@@ -1,0 +1,98 @@
+<Window x:Class="Toolbox.App.Views.FirstRunWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:core="clr-namespace:Toolbox.Core;assembly=Toolbox.Core"
+        xmlns:v="clr-namespace:Toolbox.App.Views"
+        Title="Set up Toolbox" Width="620" Height="520" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" UseLayoutRounding="True">
+    <DockPanel Margin="24,20">
+        <!-- Header -->
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+            <TextBlock Text="Welcome to Toolbox" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+            <TextBlock Style="{StaticResource Secondary}">
+                <Run Text="{Binding StepNumber, Mode=OneWay}" /><Run Text=": " /><Run Text="{Binding StepTitle, Mode=OneWay}" />
+            </TextBlock>
+        </StackPanel>
+
+        <!-- Buttons -->
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <Button DockPanel.Dock="Left" Content="Skip setup" Command="{Binding SkipCommand}" MinWidth="100"
+                    ToolTip="Use the defaults. You can change everything later in Settings." AutomationProperties.Name="Skip setup" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Back" Command="{Binding BackCommand}" MinWidth="90" Margin="0,0,8,0" />
+                <Button x:Name="NextButton" Content="{Binding NextLabel}" MinWidth="90" IsDefault="True"
+                        Style="{DynamicResource AccentButtonStyle}" Click="OnNext" AutomationProperties.Name="Next" />
+            </StackPanel>
+        </DockPanel>
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding Error}" TextWrapping="Wrap"
+                   Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                   Visibility="{Binding Error, Converter={StaticResource VisibleWhen}}" />
+
+        <Grid>
+            <!-- 0: Company shared folder -->
+            <StackPanel Visibility="{Binding Step, Converter={StaticResource StepVisible}, ConverterParameter=0}">
+                <TextBlock TextWrapping="Wrap" Style="{StaticResource Secondary}" Margin="0,0,0,12"
+                           Text="The company shared folder (in Egnyte) holds company house rules, templates and the admin logs. If it isn't set up yet, set it later in Settings." />
+                <DockPanel Margin="0,0,0,8">
+                    <Button DockPanel.Dock="Right" Content="Browse…" Margin="8,0,0,0" Command="{Binding BrowseSharedCommand}" />
+                    <TextBox Text="{Binding SharedFolder, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Company shared folder" />
+                </DockPanel>
+                <CheckBox Content="Set it later" IsChecked="{Binding SetSharedLater}" />
+            </StackPanel>
+
+            <!-- 1: Cut sheet library -->
+            <StackPanel Visibility="{Binding Step, Converter={StaticResource StepVisible}, ConverterParameter=1}">
+                <TextBlock TextWrapping="Wrap" Style="{StaticResource Secondary}" Margin="0,0,0,12"
+                           Text="The cut sheet library is where manufacturer PDFs and AI GEN sheets are kept and reused across projects. The company default is filled in." />
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Browse…" Margin="8,0,0,0" Command="{Binding BrowseLibraryCommand}" />
+                    <TextBox Text="{Binding LibraryPath, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Cut sheet library" />
+                </DockPanel>
+            </StackPanel>
+
+            <!-- 2: API key -->
+            <StackPanel Visibility="{Binding Step, Converter={StaticResource StepVisible}, ConverterParameter=2}">
+                <TextBlock TextWrapping="Wrap" Style="{StaticResource Secondary}" Margin="0,0,0,12"
+                           Text="Some tools use Claude. Which key do you run on?" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                    <RadioButton Content="Company key (from your admin)" GroupName="src" Margin="0,0,24,0"
+                                 IsChecked="{Binding PersonalKey, Converter={x:Static v:Inverse.Bool}}" />
+                    <RadioButton Content="My own key" GroupName="src" IsChecked="{Binding PersonalKey}" />
+                </StackPanel>
+                <TextBlock Text="{Binding KeyStatus}" TextWrapping="Wrap" Style="{StaticResource Secondary}" Margin="0,0,0,6" />
+                <PasswordBox x:Name="KeyBox" AutomationProperties.Name="API key" />
+                <DockPanel Margin="0,10,0,0">
+                    <Button DockPanel.Dock="Left" Content="Save key and test connection" Click="OnTestConnection"
+                            ToolTip="Saves the key (if you typed one), then sends one tiny request (cheap model, 1 token)" />
+                    <TextBlock Text="{Binding ConnectionStatus}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="12,0,0,0"
+                               Style="{StaticResource Secondary}" AutomationProperties.Name="Connection test result" />
+                </DockPanel>
+                <TextBlock TextWrapping="Wrap" Style="{StaticResource Secondary}" FontSize="12" Margin="0,12,0,0"
+                           Text="No company key? Create your own at console.anthropic.com (API keys), then paste it here." />
+            </StackPanel>
+
+            <!-- 3: Diagnostics -->
+            <DockPanel Visibility="{Binding Step, Converter={StaticResource StepVisible}, ConverterParameter=3}">
+                <TextBlock DockPanel.Dock="Top" Text="{Binding DiagnosticsSummary}" TextWrapping="Wrap" Margin="0,0,0,8"
+                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                <ListView ItemsSource="{Binding Results}" AutomationProperties.Name="Diagnostics results">
+                    <ListView.ItemTemplate>
+                        <DataTemplate DataType="{x:Type core:DiagnosticResult}">
+                            <DockPanel Margin="0,2">
+                                <Grid DockPanel.Dock="Left" Width="44">
+                                    <TextBlock Text="OK" FontWeight="SemiBold" Foreground="{DynamicResource SystemFillColorSuccessBrush}"
+                                               Visibility="{Binding Ok, Converter={StaticResource VisibleWhen}}" />
+                                    <TextBlock Text="FIX" FontWeight="SemiBold" Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                               Visibility="{Binding Ok, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
+                                </Grid>
+                                <TextBlock TextWrapping="Wrap">
+                                    <Run Text="{Binding Check, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=": " /><Run Text="{Binding Detail, Mode=OneWay}" />
+                                </TextBlock>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>

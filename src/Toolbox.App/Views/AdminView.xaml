@@ -215,39 +215,132 @@
 
             <!-- ===== Library ===== -->
             <TabItem Header="Library" DataContext="{Binding Library}">
-                <StackPanel Margin="0,8,0,0" MaxWidth="760" HorizontalAlignment="Left">
-                    <TextBlock Style="{StaticResource Secondary}" Margin="0,0,0,8">
-                        <Run Text="Cut sheet library:" /> <Run Text="{Binding LibraryPath, Mode=OneWay}" />
-                    </TextBlock>
-                    <WrapPanel>
-                        <Button Content="Import old cut sheet library…" Command="{Binding ImportOldLibraryCommand}" Margin="0,0,8,4" />
-                        <Button Content="Find AI GEN sheets needing a manufacturer PDF" Command="{Binding FindAiGenSheetsCommand}" Margin="0,0,8,4" />
-                    </WrapPanel>
-                    <TextBlock Text="{Binding Status}" Style="{StaticResource Secondary}" Margin="0,8,0,0" />
-                </StackPanel>
+                <DockPanel Margin="0,8,0,0">
+                    <StackPanel DockPanel.Dock="Top" MaxWidth="900" HorizontalAlignment="Left">
+                        <TextBlock Style="{StaticResource Secondary}" Margin="0,0,0,8">
+                            <Run Text="Cut sheet library:" /> <Run Text="{Binding LibraryPath, Mode=OneWay}" />
+                        </TextBlock>
+                        <WrapPanel>
+                            <Button Content="Import old cut sheet library…" Command="{Binding ImportOldLibraryCommand}" Margin="0,0,8,4"
+                                    ToolTip="Pick the old library folder. A dry run shows what would be added before anything is copied." />
+                            <Button Content="Find AI GEN sheets needing a manufacturer PDF" Command="{Binding FindAiGenSheetsCommand}" Margin="0,0,8,4" />
+                        </WrapPanel>
+                        <TextBlock Text="{Binding Status}" Style="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,8,0,8" />
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,8"
+                                Visibility="{Binding PendingPlan, Converter={StaticResource VisibleWhen}}">
+                            <StackPanel>
+                                <TextBlock Text="Dry run (nothing copied yet)" Style="{StaticResource SectionHeader}" />
+                                <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
+                                    <TextBlock Text="{Binding DryRunText}" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                </ScrollViewer>
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <Button Content="Import" Command="{Binding ConfirmImportCommand}" Style="{DynamicResource AccentButtonStyle}"
+                                            MinWidth="90" Margin="0,0,8,0" AutomationProperties.Name="Confirm import" />
+                                    <Button Content="Cancel" Command="{Binding CancelImportCommand}" MinWidth="90" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                    <DataGrid ItemsSource="{Binding AiGen}" AutomationProperties.Name="AI GEN sheets needing a manufacturer PDF"
+                              Visibility="{Binding AiGen.Count, Converter={StaticResource VisibleWhen}}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Key" Binding="{Binding Key}" Width="160" />
+                            <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="100" />
+                            <DataGridTextColumn Header="Manufacturer" Binding="{Binding Manufacturer}" Width="150" />
+                            <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="150" />
+                            <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="*" />
+                            <DataGridTextColumn Header="Added" Binding="{Binding Added}" Width="90" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
             </TabItem>
 
             <!-- ===== Feature flags ===== -->
             <TabItem Header="Feature flags" DataContext="{Binding Flags}">
-                <Border Style="{StaticResource Card}" Margin="0,8,0,0" VerticalAlignment="Top" MaxWidth="760" HorizontalAlignment="Left">
-                    <StackPanel>
-                        <TextBlock Text="Feature flags and channels" Style="{StaticResource SectionHeader}" />
-                        <TextBlock Style="{StaticResource Secondary}" Margin="0,0,0,8"
-                                   Text="Coming later: which tabs and tools each user sees, and their release channel (dev, beta, stable)." />
-                        <TextBlock Style="{StaticResource Secondary}" Margin="0,0,0,8">
-                            <Run Text="This PC's channel:" /> <Run Text="{Binding Channel, Mode=OneWay}" FontWeight="SemiBold" />
-                        </TextBlock>
-                        <TextBlock Text="Tools in this build" FontWeight="SemiBold" Margin="0,4,0,4"
-                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                        <ItemsControl ItemsSource="{Binding ToolLines}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding}" Style="{StaticResource Secondary}" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </Border>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,8,0,0" MaxWidth="820" HorizontalAlignment="Left">
+                    <TextBlock Text="{Binding CompanyNote}" Style="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,8" />
+
+                    <!-- Tool visibility -->
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Who sees which tools" Style="{StaticResource SectionHeader}" />
+                            <DockPanel Margin="0,0,0,8">
+                                <TextBlock Text="User" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource Secondary}" />
+                                <ComboBox ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}" Width="240"
+                                          AutomationProperties.Name="User" />
+                                <Button Content="Remove user" Command="{Binding RemoveUserCommand}" Margin="8,0,0,0" />
+                                <TextBox Text="{Binding NewUser, UpdateSourceTrigger=PropertyChanged}" Width="160" Margin="16,0,8,0"
+                                         AutomationProperties.Name="Windows user name to add" ToolTip="Windows user name, e.g. jsmith" />
+                                <Button Content="Add user" Command="{Binding AddUserCommand}" HorizontalAlignment="Left" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding FlagsStatus}" Style="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                            <ItemsControl ItemsSource="{Binding Tools}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type adm:ToolFlagRow}">
+                                        <CheckBox IsChecked="{Binding Visible}" Margin="0,2">
+                                            <TextBlock>
+                                                <Run Text="{Binding Department, Mode=OneWay}" /><Run Text=" / " /><Run Text="{Binding Title, Mode=OneWay}" FontWeight="SemiBold" />
+                                                <Run Text="{Binding Id, Mode=OneWay, StringFormat=[{0}]}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                            </TextBlock>
+                                        </CheckBox>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button Content="Save tool visibility" Command="{Binding SaveFlagsCommand}" IsEnabled="{Binding CanEditCompany}"
+                                    Style="{DynamicResource AccentButtonStyle}" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Admins -->
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Admins" Style="{StaticResource SectionHeader}" />
+                            <TextBlock Text="{Binding AdminExplain}" Style="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                            <TextBlock Text="Windows user names, one per line:" Style="{StaticResource Secondary}" Margin="0,0,0,4" />
+                            <TextBox Text="{Binding AdminsText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" MinHeight="70"
+                                     TextWrapping="Wrap" AutomationProperties.Name="Admin user names" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button Content="Save admins" Command="{Binding SaveAdminsCommand}" IsEnabled="{Binding CanEditCompany}" />
+                                <TextBlock Text="{Binding AdminsStatus}" Style="{StaticResource Secondary}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Updates -->
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Updates" Style="{StaticResource SectionHeader}" />
+                            <TextBlock Style="{StaticResource Secondary}" Margin="0,0,0,6">
+                                <Run Text="This PC's channel:" /> <Run Text="{Binding Channel, Mode=OneWay}" FontWeight="SemiBold" />
+                                <Run Text="(each user picks it in Settings)" />
+                            </TextBlock>
+                            <TextBlock Text="{Binding UpdatePlanText}" Style="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                            <DockPanel Margin="0,0,0,8">
+                                <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding UpdateKinds}" SelectedItem="{Binding UpdateKind}" Width="110"
+                                          AutomationProperties.Name="Update source type" />
+                                <TextBox Text="{Binding UpdateLocation, UpdateSourceTrigger=PropertyChanged}" Margin="8,0,0,0"
+                                         AutomationProperties.Name="Update folder or GitHub repo URL"
+                                         ToolTip="Folder: the company update folder (Egnyte / UNC). GitHub: the repo URL." />
+                            </DockPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8"
+                                        Visibility="{Binding IsGitHub, Converter={StaticResource VisibleWhen}}">
+                                <PasswordBox x:Name="TokenBox" Width="260" AutomationProperties.Name="GitHub update token" />
+                                <Button Content="Save token on this PC" Margin="8,0,0,0" Click="OnSaveToken" />
+                                <Button Content="Remove token" Command="{Binding ClearTokenCommand}" Margin="8,0,0,0" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding TokenStatus}" Style="{StaticResource Secondary}" Margin="0,0,0,8"
+                                       Visibility="{Binding IsGitHub, Converter={StaticResource VisibleWhen}}" />
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="Save update source" Command="{Binding SaveUpdateSourceCommand}" Margin="0,0,8,0" />
+                                <Button Content="Check now" Command="{Binding CheckUpdatesCommand}" />
+                                <TextBlock Text="{Binding UpdateStatus}" Style="{StaticResource Secondary}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                </ScrollViewer>
             </TabItem>
         </TabControl>
     </Grid>

@@ -133,6 +133,9 @@
                     <TextBlock Text="Result" Style="{StaticResource SectionHeader}" Margin="0" />
                 </StackPanel>
                 <TextBlock Text="{Binding ResultSummary}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                <Button Content="Open Settings to add a key" Command="{Binding OpenSettingsCommand}" HorizontalAlignment="Left"
+                        Style="{DynamicResource AccentButtonStyle}" Margin="0,8,0,0" AutomationProperties.Name="Open Settings to add an API key"
+                        Visibility="{Binding NeedsApiKey, Converter={StaticResource VisibleWhen}}" />
                 <ItemsControl ItemsSource="{Binding Outputs}" Margin="0,8,0,0">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="{x:Type vm:OutputItem}">

@@ -175,7 +175,14 @@
                 Background="{DynamicResource LayerFillColorDefaultBrush}"
                 BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Right" Text="{Binding Version}" Style="{StaticResource Secondary}" />
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Version}" Style="{StaticResource Secondary}" VerticalAlignment="Center" />
+                <Button DockPanel.Dock="Right" Margin="0,0,12,0" Padding="10,2" Command="{Binding ApplyUpdateCommand}"
+                        Style="{DynamicResource AccentButtonStyle}"
+                        Visibility="{Binding UpdateText, Converter={StaticResource VisibleWhen}}"
+                        ToolTip="Download the update and restart Toolbox (not while a tool is running)"
+                        AutomationProperties.Name="Install update and restart">
+                    <TextBlock Text="{Binding UpdateText}" />
+                </Button>
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE192;" Style="{StaticResource IconText}" FontSize="12" Margin="0,0,6,0"
                                Foreground="{DynamicResource SystemFillColorSuccessBrush}"

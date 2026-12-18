@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Toolbox.App.Services;
+using Toolbox.App.Services.Updates;
 using Toolbox.Core;
 
 namespace Toolbox.App.ViewModels.Admin;
@@ -10,8 +11,11 @@ namespace Toolbox.App.ViewModels.Admin;
 public sealed class AdminServices(
     JsonSettingsStore settings, IDiagnostics diagnostics, HouseRulesService houseRules, ISafeFileWriter writer,
     IWorkspace workspace, IAdminLog adminLog, IDialogService dialogs, ConnectionTester connection,
-    CompanySettingsService company, ToolCatalog catalog)
+    CompanySettingsService company, ToolCatalog catalog, AdminAccess access, IUpdateService updates, UpdateTokenStore updateToken)
 {
+    public AdminAccess Access { get; } = access;
+    public IUpdateService Updates { get; } = updates;
+    public UpdateTokenStore UpdateToken { get; } = updateToken;
     public JsonSettingsStore Settings { get; } = settings;
     public IDiagnostics Diagnostics { get; } = diagnostics;
     public HouseRulesService HouseRules { get; } = houseRules;
@@ -40,7 +44,7 @@ public static class AdminSections
         (HouseRules, "\uE80F", "Company standard and per-project overrides."),
         (Logs, "\uE7C3", "Run log events, filterable."),
         (Library, "\uE8F1", "Cut sheet library maintenance."),
-        (Flags, "\uE7C1", "Feature flags and release channel."),
+        (Flags, "\uE7C1", "Who sees which tools, admins, updates."),
     ];
 }
 
@@ -238,26 +242,3 @@ public sealed partial class RunsViewModel : ObservableObject
     }
 }
 
-public sealed partial class LibrarySectionViewModel(AdminServices s) : ObservableObject
-{
-    public string LibraryPath => s.Settings.Load().CutSheetLibrary;
-    [ObservableProperty] public partial string Status { get; private set; } = "";
-
-    // TODO(P2): wire to W2's LibraryImporter once it is merged into dev (not there at the time of writing).
-    [RelayCommand]
-    private void ImportOldLibrary() =>
-        Status = "Import old cut sheet library: coming with the library importer (not in this build yet).";
-
-    // TODO(P2): wire to W2's LibraryImporter / AI GEN scan once merged.
-    [RelayCommand]
-    private void FindAiGenSheets() =>
-        Status = "Find AI GEN sheets needing a manufacturer PDF: coming with the library importer (not in this build yet).";
-}
-
-public sealed class FlagsSectionViewModel(AdminServices s)
-{
-    public string Channel => s.Settings.Load().Channel;
-    public IReadOnlyList<string> ToolLines => s.Catalog.Tools
-        .Select(t => $"{t.Info.Department} / {t.Info.Title}  [{t.Info.Id}]" + (ToolCatalog.IsPlaceholder(t) ? "  (placeholder)" : ""))
-        .ToList();
-}

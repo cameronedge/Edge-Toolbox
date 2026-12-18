@@ -8,7 +8,7 @@ using Toolbox.Tools;
 namespace Toolbox.App.Services;
 
 public sealed class WpfDialogService(ISettingsStore store, IKeyStore keys, IAdminLog adminLog,
-    ConnectionTester tester, CompanySettingsService company) : IDialogService
+    ConnectionTester tester, CompanySettingsService company, AdminAccess access, Updates.IUpdateService updates) : IDialogService
 {
     private static Window? Owner => Application.Current?.MainWindow is { IsLoaded: true } w ? w : null;
 
@@ -53,7 +53,7 @@ public sealed class WpfDialogService(ISettingsStore store, IKeyStore keys, IAdmi
     }
 
     public bool ShowSettings() =>
-        new SettingsDialog(store, keys, adminLog, this, tester, company) { Owner = Owner }.ShowDialog() == true;
+        new SettingsDialog(store, keys, adminLog, this, tester, company, access, updates) { Owner = Owner }.ShowDialog() == true;
 
     public void ShowMessage(string title, string message)
     {
