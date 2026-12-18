@@ -207,7 +207,7 @@ public class P1WiringTests
     {
         using var d = new TempDir("usage");
         var proj = Project(d, "WACC");
-        d.File(@"WACC\_Toolbox\runs\alice.jsonl", AliceLog);
+        d.File(@"WACC\Drafting\1 Shop CAD Files\_Assets\_Toolbox\runs\alice.jsonl", AliceLog);
         var company = d.Combine("Company");
         d.File(@"Company\Toolbox Admin\logs\bob.jsonl", AdminLogText);
 
@@ -240,7 +240,7 @@ public class P1WiringTests
     {
         using var d = new TempDir("runsvm");
         var proj = Project(d, "WACC");
-        d.File(@"WACC\_Toolbox\runs\alice.jsonl", AliceLog);
+        d.File(@"WACC\Drafting\1 Shop CAD Files\_Assets\_Toolbox\runs\alice.jsonl", AliceLog);
         var runs = RunLogReader.Collect([proj], null);
 
         using var sp = AppServices.Build(new JsonSettingsStore(d.Combine("settings")));

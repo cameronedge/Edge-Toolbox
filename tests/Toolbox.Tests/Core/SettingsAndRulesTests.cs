@@ -56,7 +56,7 @@ public sealed class SettingsAndRulesTests : IDisposable
     }
 
     private void CompanyRules(string json) => _dir.File(@"Co\Toolbox Admin\house-rules.json", json);
-    private void ProjectRules(string json) => _dir.File(@"P\_Toolbox\rules.json", json);
+    private void ProjectRules(string json) => _dir.File(@"P\Drafting\1 Shop CAD Files\_Assets\_Toolbox\rules.json", json);
 
     [Fact]
     public void Rules_NoFiles_GiveBuiltInDefaults()

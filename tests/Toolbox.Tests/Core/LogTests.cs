@@ -37,7 +37,7 @@ public sealed class LogTests : IDisposable
             run.Complete();
         }
 
-        var file = Path.Combine(project.Root, "_Toolbox", "runs", "jdoe.jsonl");
+        var file = Path.Combine(project.PathOf(FolderStandard.ToolboxData), "runs", "jdoe.jsonl");
         var lines = ReadLines(file);
         Assert.Equal(["start", "input", "output", "gate", "warning", "usage", "usage", "complete"],
             lines.Select(l => (string)l["event"]!).ToArray());
@@ -64,7 +64,7 @@ public sealed class LogTests : IDisposable
         using (var run = log.Start("t", project)) run.Fail(new InvalidOperationException("boom"));
         using (log.Start("t", project)) { }
 
-        var lines = ReadLines(Path.Combine(project.Root, "_Toolbox", "runs", "u1.jsonl"));
+        var lines = ReadLines(Path.Combine(project.PathOf(FolderStandard.ToolboxData), "runs", "u1.jsonl"));
         var fails = lines.Where(l => (string)l["event"]! == "fail").ToList();
         Assert.Equal(2, fails.Count);
         Assert.Contains("boom", (string)fails[0]["error"]!);
@@ -78,7 +78,7 @@ public sealed class LogTests : IDisposable
         var log = new RunLog(null, "u2");
         using (var r = log.Start("a", project)) r.Complete();
         using (var r = log.Start("b", project)) r.Complete();
-        Assert.Equal(4, ReadLines(Path.Combine(project.Root, "_Toolbox", "runs", "u2.jsonl")).Count);
+        Assert.Equal(4, ReadLines(Path.Combine(project.PathOf(FolderStandard.ToolboxData), "runs", "u2.jsonl")).Count);
     }
 
     [Fact]
