@@ -41,7 +41,11 @@ public interface ISafeFileWriter
         throw new NotSupportedException("This writer can't archive files on its own.");
 }
 
-public sealed record WriteResult(string TargetPath, string? ArchivedTo);
+/// <param name="TargetPath">Where the new file was saved.</param>
+/// <param name="ArchivedTo">Where the previous version was moved, if there was one.</param>
+/// <param name="CopyOf">Set when the intended file was open elsewhere: the new version was saved as a dated copy
+/// next to it (TargetPath) and this original was left untouched.</param>
+public sealed record WriteResult(string TargetPath, string? ArchivedTo, string? CopyOf = null);
 
 public sealed class SafeWriteException(string message, Exception? inner = null) : Exception(message, inner);
 

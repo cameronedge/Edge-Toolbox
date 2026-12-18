@@ -61,35 +61,44 @@ public sealed class SafeFileWriterTests : IDisposable
     }
 
     [Fact]
-    public async Task LockedTarget_Throws_AndLeavesEverythingUntouched()
+    public async Task OpenTarget_SavesDatedCopy_AndLeavesOriginalUntouched()
     {
         var target = _dir.File("open.xlsx", "original");
         var tmp = Temp("new");
+        WriteResult r;
 
         using (new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.None))
-        {
-            var ex = await Assert.ThrowsAsync<SafeWriteException>(() => _writer.CommitAsync(tmp, target));
-            Assert.Contains("open in another program", ex.Message);
-        }
+            r = await _writer.CommitAsync(tmp, target);
 
         Assert.Equal("original", File.ReadAllText(target));
-        Assert.True(File.Exists(tmp)); // the new file is still in the work folder
+        Assert.Equal(target, r.CopyOf);
+        Assert.Null(r.ArchivedTo);
+        Assert.EndsWith("open (copy 2026-12-17 1405).xlsx", r.TargetPath);
+        Assert.Equal("new", File.ReadAllText(r.TargetPath));
         Assert.False(Directory.Exists(_dir.Combine("Archive")) && Directory.EnumerateFiles(_dir.Combine("Archive")).Any());
-        Assert.Single(Directory.GetFiles(_dir.Path)); // no staging leftovers
+        Assert.Equal(2, Directory.GetFiles(_dir.Path).Length); // original + copy, no staging leftovers
     }
 
     [Fact]
-    public async Task LockedTarget_CrossVolumePath_LeavesNoStagingFile()
+    public async Task OpenTarget_CrossVolumePath_SavesCopy_AndNumbersRepeatCopies()
     {
         var w = new SafeFileWriter(() => Fixed) { ForceCrossVolume = true };
         var target = _dir.File("open.pdf", "original");
-        var tmp = Temp("new");
+        WriteResult r1, r2;
 
         using (new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.None))
-            await Assert.ThrowsAsync<SafeWriteException>(() => w.CommitAsync(tmp, target));
+        {
+            r1 = await w.CommitAsync(Temp("v1"), target);
+            r2 = await w.WriteAllBytesAsync(target, "v2"u8.ToArray());
+        }
 
         Assert.Equal("original", File.ReadAllText(target));
-        Assert.Equal([target], Directory.GetFiles(_dir.Path));
+        Assert.EndsWith("open (copy 2026-12-17 1405).pdf", r1.TargetPath);
+        Assert.EndsWith("open (copy 2026-12-17 1405) (2).pdf", r2.TargetPath);
+        Assert.Equal("v1", File.ReadAllText(r1.TargetPath));
+        Assert.Equal("v2", File.ReadAllText(r2.TargetPath));
+        Assert.Equal(3, Directory.GetFiles(_dir.Path).Length);
+        Assert.False((File.GetAttributes(r1.TargetPath) & FileAttributes.Hidden) != 0);
     }
 
     [Fact]

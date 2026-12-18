@@ -101,7 +101,10 @@ public sealed class RunScope : IRunScope
     {
         _outputs++;
         if (result.ArchivedTo is not null) _archived++;
-        Write("output", new JsonObject { ["path"] = result.TargetPath, ["archivedTo"] = result.ArchivedTo });
+        Write("output", new JsonObject { ["path"] = result.TargetPath, ["archivedTo"] = result.ArchivedTo, ["copyOf"] = result.CopyOf });
+        if (result.CopyOf is not null)
+            Warning($"\"{Path.GetFileName(result.CopyOf)}\" was open in another program, so it was left as is and the new " +
+                    $"version was saved as \"{Path.GetFileName(result.TargetPath)}\" next to it.");
     }
 
     public void Gate(string gate, string decision) =>

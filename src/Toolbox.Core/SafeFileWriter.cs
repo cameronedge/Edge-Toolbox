@@ -119,15 +119,43 @@ public sealed class SafeFileWriter : ISafeFileWriter
 
     // ---- internals ----
 
-    /// <summary>Archives an existing target, then renames <paramref name="source"/> onto the target name.</summary>
+    /// <summary>The name a new version is saved under when the target is open elsewhere (does not write anything).</summary>
+    public string CopyPathFor(string targetPath)
+    {
+        var target = Path.GetFullPath(targetPath);
+        var dir = Path.GetDirectoryName(target)!;
+        var stem = Path.GetFileNameWithoutExtension(target);
+        var ext = Path.GetExtension(target);
+        var stamp = _clock().ToString("yyyy-MM-dd HHmm", System.Globalization.CultureInfo.InvariantCulture);
+        var baseName = $"{stem} (copy {stamp})";
+        var candidate = Path.Combine(dir, baseName + ext);
+        for (var n = 2; File.Exists(candidate) || Directory.Exists(candidate); n++)
+            candidate = Path.Combine(dir, $"{baseName} ({n}){ext}");
+        return candidate;
+    }
+
+    /// <summary>
+    /// Archives an existing target, then renames <paramref name="source"/> onto the target name. If the target is
+    /// open in another program (Revu, Excel, AutoCAD, an Egnyte sync), the original is left alone and the new
+    /// version is saved next to it as "&lt;name&gt; (copy yyyy-MM-dd HHmm).&lt;ext&gt;" instead.
+    /// </summary>
     private WriteResult Place(string source, string target, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         string? archivedTo = null;
+        string? copyOf = null;
         if (File.Exists(target))
         {
-            EnsureNotLocked(target);
-            archivedTo = MoveToArchive(target);
+            if (IsOpenElsewhere(target))
+            {
+                copyOf = target;
+                target = CopyPathFor(target);
+            }
+            else
+            {
+                EnsureNotLocked(target);
+                archivedTo = MoveToArchive(target);
+            }
         }
 
         try
@@ -138,7 +166,7 @@ public sealed class SafeFileWriter : ISafeFileWriter
                 try { File.SetAttributes(target, File.GetAttributes(target) & ~FileAttributes.Hidden); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }
-            return new WriteResult(target, archivedTo);
+            return new WriteResult(target, archivedTo, copyOf);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -153,6 +181,18 @@ public sealed class SafeFileWriter : ISafeFileWriter
                 restored ? " The original file was left in place." : $" The original file is safe in \"{archivedTo}\".";
             throw new SafeWriteException($"Couldn't save \"{Path.GetFileName(target)}\". {e.Message}{where}", e);
         }
+    }
+
+    /// <summary>True when another program holds the file open (a sharing violation), not for permission problems.</summary>
+    private static bool IsOpenElsewhere(string target)
+    {
+        try
+        {
+            using var _ = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.None);
+            return false;
+        }
+        catch (UnauthorizedAccessException) { return false; } // reported by EnsureNotLocked
+        catch (IOException) { return File.Exists(target); }
     }
 
     private static void EnsureNotLocked(string target)
