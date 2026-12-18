@@ -47,7 +47,7 @@ public static class JsonLineAppender
     public static string Now() => DateTimeOffset.Now.ToString("yyyy-MM-ddTHH:mm:ss.fffzzz");
 }
 
-/// <summary>Per-project run log: &lt;project&gt;\_Toolbox\runs\&lt;user&gt;.jsonl. Paths and messages only, never document content.</summary>
+/// <summary>Per-project run log: &lt;project&gt;\Drafting\1 Shop CAD Files\_Assets\_Toolbox\runs\&lt;user&gt;.jsonl. Paths and messages only, never document content.</summary>
 public sealed class RunLog : IRunLog
 {
     private readonly IAdminLog? _admin;

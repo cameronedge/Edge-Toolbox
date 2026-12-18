@@ -48,6 +48,39 @@ public sealed class ProjectContext : IProjectContext
         return created;
     }
 
+    /// <summary>
+    /// Early builds kept run logs and project rules in "&lt;project&gt;\_Toolbox". Moves that folder's contents to
+    /// the current location under Drafting\1 Shop CAD Files\_Assets. Files are moved, never deleted; a file that
+    /// already exists at the new location stays in the old folder. The old folder is removed only once it's empty.
+    /// Returns true if the old folder is gone afterwards (or never existed).
+    /// </summary>
+    public bool MoveLegacyToolboxFolder()
+    {
+        var legacy = Path.Combine(Root, FolderStandard.LegacyToolboxRelative);
+        if (!Directory.Exists(legacy)) return true;
+        var target = PathOf(FolderStandard.ToolboxData);
+        try
+        {
+            if (!Directory.Exists(target))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                Directory.Move(legacy, target);
+                return true;
+            }
+            foreach (var file in Directory.EnumerateFiles(legacy, "*", SearchOption.AllDirectories).ToList())
+            {
+                var dest = Path.Combine(target, Path.GetRelativePath(legacy, file));
+                if (File.Exists(dest)) continue; // keep both: never overwrite
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                File.Move(file, dest);
+            }
+            if (Directory.EnumerateFiles(legacy, "*", SearchOption.AllDirectories).Any()) return false;
+            Directory.Delete(legacy, recursive: true); // safe-write-ok: only empty folders remain (every file was moved above)
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     public override string ToString() => Root;
 }
 
@@ -76,7 +109,12 @@ public static class ProjectLocator
         for (; dir is not null; dir = dir.Parent)
         {
             // Walking up from inside "...\Drafting\x": the folder named Drafting is not itself a root.
-            if (IsProjectRoot(dir.FullName)) return new ProjectContext(dir.FullName);
+            if (IsProjectRoot(dir.FullName))
+            {
+                var project = new ProjectContext(dir.FullName);
+                project.MoveLegacyToolboxFolder();
+                return project;
+            }
         }
         return null;
     }

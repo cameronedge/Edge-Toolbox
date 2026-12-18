@@ -56,7 +56,7 @@ public interface IWorkspace
     string TempFile(string runFolder, string extension);
 }
 
-/// <summary>Per-project run log (_Toolbox\runs\&lt;user&gt;.jsonl). Never holds document text or pricing.</summary>
+/// <summary>Per-project run log (Drafting\1 Shop CAD Files\_Assets\_Toolbox\runs\&lt;user&gt;.jsonl). Never holds document text or pricing.</summary>
 public interface IRunLog
 {
     IRunScope Start(string toolId, IProjectContext project);
@@ -102,7 +102,7 @@ public interface ISettingsStore
     void Save(AppSettings settings);
 }
 
-/// <summary>House rules: company standard merged with the project's _Toolbox\rules.json overrides.</summary>
+/// <summary>House rules: company standard merged with the project's Drafting\1 Shop CAD Files\_Assets\_Toolbox\rules.json overrides.</summary>
 public interface IHouseRules
 {
     HouseRules ForProject(IProjectContext project);

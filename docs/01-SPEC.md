@@ -68,7 +68,7 @@ This comes from WACC. Paths are relative to the project root. **Bold** marks wha
                                        + "<Project> - Door Schedule.xlsx"                 [WRITE]
   Field Install Folder\ ...  PM\ ...  Purchasing\ ...  RFI\ ...  Schedules\ ...
   Submittals\ ...  Takeoff\ ...  Warranty & Closeouts\ ...
-  _Toolbox\                         <- NEW, hidden: project rule overrides + run log
+  Drafting\1 Shop CAD Files\_Assets\_Toolbox\   <- hidden: project rule overrides + run log (moved from the project root 2026-12-18)
 ```
 
 Each tool's inputs are found by **folder and name pattern** first, and the user confirms the pick or browses to a different file. The arch set changes from project to project, so the **user always specifies it**. The app pre-selects the newest/largest PDF under `PDFs\`.
@@ -154,7 +154,7 @@ Output: `Drafting\0 Architecturals\WO Packages\<WO> - <description>.pdf`. Gate: 
 - The app never calls a delete on any project path. Temporary work goes to `%LOCALAPPDATA%\Toolbox\work` and is cleaned up there.
 
 ## 7. Logs
-- **Run log** (per project): `_Toolbox\runs\<user>.jsonl`. Each entry has the tool, user, start and end time, inputs (paths), outputs (paths), files archived, gate decisions, Claude token/cost totals, and warnings. One file per user, so Egnyte never syncs two writers into one file.
+- **Run log** (per project): `Drafting\1 Shop CAD Files\_Assets\_Toolbox\runs\<user>.jsonl`. Each entry has the tool, user, start and end time, inputs (paths), outputs (paths), files archived, gate decisions, Claude token/cost totals, and warnings. One file per user, so Egnyte never syncs two writers into one file.
 - **Admin log** (company): `<Toolbox Admin>\logs\<user>.jsonl`, high level only: who ran what, on which project, and when, plus success/failure, cost, app version, and key or setting changes.
 - Logs never contain document text, images or pricing.
 

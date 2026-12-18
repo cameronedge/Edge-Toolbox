@@ -39,6 +39,9 @@ public static class FolderStandard
         [MhHardwareCutsheets] = @"Drafting\6 Materials & Hardware\Hardware Cutsheets",
         [MhAppliancesPlumbing] = @"Drafting\6 Materials & Hardware\Appliances and Plumbing Cutsheets",
         [Narratives] = @"Drafting\8 Narratives",
-        [ToolboxData] = @"_Toolbox",
+        [ToolboxData] = @"Drafting\1 Shop CAD Files\_Assets\_Toolbox",
     };
+
+    /// <summary>Where early builds kept app data (the project root). Moved to <see cref="ToolboxData"/> on open.</summary>
+    public const string LegacyToolboxRelative = "_Toolbox";
 }

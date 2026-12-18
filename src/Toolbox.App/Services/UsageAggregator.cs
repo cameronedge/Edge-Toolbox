@@ -19,7 +19,7 @@ public sealed record RunRecord(
 public sealed record UsageRow(string Key, int Runs, int Failed, decimal CostUsd, long Tokens);
 
 /// <summary>
-/// Reads run logs (&lt;project&gt;\_Toolbox\runs\*.jsonl) and admin logs (&lt;Toolbox Admin&gt;\logs\*.jsonl). Read-only,
+/// Reads run logs (&lt;project&gt;\Drafting\1 Shop CAD Files\_Assets\_Toolbox\runs\*.jsonl) and admin logs (&lt;Toolbox Admin&gt;\logs\*.jsonl). Read-only,
 /// shared-read so Egnyte or a running tool can keep appending. Bad lines are skipped.
 /// </summary>
 public static partial class RunLogReader

@@ -60,7 +60,7 @@ public sealed record ProjectOverrideSummary(string Project, string Overrides);
 
 /// <summary>
 /// House rules editor (admin). Company standard is saved to &lt;CompanySharedFolder&gt;\Toolbox Admin\house-rules.json
-/// and project overrides to &lt;project&gt;\_Toolbox\rules.json, both through ISafeFileWriter (old file archived).
+/// and project overrides to &lt;project&gt;\Drafting\1 Shop CAD Files\_Assets\_Toolbox\rules.json, both through ISafeFileWriter (old file archived).
 /// </summary>
 public sealed partial class HouseRulesEditorViewModel : ObservableObject
 {

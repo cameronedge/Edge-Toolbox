@@ -6,7 +6,7 @@ namespace Toolbox.Core;
 
 /// <summary>
 /// House rules = company standard (&lt;CompanySharedFolder&gt;\Toolbox Admin\house-rules.json, else the
-/// built-in defaults) merged with the project's _Toolbox\rules.json. Only the properties present in
+/// built-in defaults) merged with the project's Drafting\1 Shop CAD Files\_Assets\_Toolbox\rules.json. Only the properties present in
 /// the project file override; <c>Extra</c> merges key by key. A broken file never blocks a run: it is
 /// skipped and reported in <see cref="Warnings"/>.
 /// </summary>
