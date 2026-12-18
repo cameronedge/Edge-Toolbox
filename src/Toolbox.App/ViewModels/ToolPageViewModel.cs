@@ -110,20 +110,47 @@ public sealed partial class ToolPageViewModel : ObservableObject
 
     private bool CanRun() => !IsRunning && RunBlockedReason is null;
 
+    /// <summary>The progress card: bar, step, elapsed and time left, finished state, the run's live Claude cost.</summary>
+    public RunProgressViewModel RunProgress { get; } = new();
+
+    /// <summary>True when the tool calls Claude (asks first when the user is over their monthly budget).</summary>
+    public bool UsesClaude => ToolClaudeUse.UsesClaude(Tool);
+
+    /// <summary>
+    /// Over the monthly Claude budget: asks "Run anyway?" before a tool that uses Claude. True = go ahead.
+    /// </summary>
+    internal async Task<bool> ConfirmBudgetAsync(CancellationToken ct = default)
+    {
+        var usage = _shell.Usage;
+        if (!usage.NeedsConfirm(UsesClaude) || usage.Budget is not { } budget) return true;
+        bool go;
+        try { go = await _shell.Dialogs.ConfirmAsync(ClaudeBudget.ConfirmText(budget), ct); }
+        catch (OperationCanceledException) { go = false; }
+        if (!go) AppendLog($"Not run: this month's Claude spend is over your budget of ${budget:0.00}.");
+        else _shell.AdminLog.Record("budget.override", Project?.Name, Info.Id);
+        return go;
+    }
+
     [RelayCommand(CanExecute = nameof(CanRun))]
     private async Task RunAsync()
     {
         if (Project is null) return;
         Log.Clear(); Outputs.Clear();
         ResultSummary = null; ResultOk = null; NeedsApiKey = false;
+        RunProgress.Reset();
+        if (!await ConfirmBudgetAsync()) return;
         ProgressValue = 0; ProgressIndeterminate = true;
+        RunProgress.Start();
+        StartTicker();
         IsRunning = true;
         RunningChanged?.Invoke(this, true);
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
         var host = new WpfToolHost(this, _shell);
         _shell.AdminLog.Record("tool.run", Project.Name, Info.Id);
-        using var scope = _shell.RunLog.Start(Info.Id, Project);
+        using var scope = new LiveRunScope(_shell.RunLog.Start(Info.Id, Project), cost => UiPost.Post(() => RunProgress.AddCost(cost)));
+        var finalState = ProgressState.Failed;
+        var finalStep = "Failed";
         try
         {
             var inputs = Inputs.Where(i => i.HasPath).ToDictionary(i => i.Spec.Key, i => i.Path!);
@@ -136,6 +163,7 @@ public sealed partial class ToolPageViewModel : ObservableObject
                 Log = scope,
                 Writer = _shell.Writer,
                 WorkFolder = _shell.Workspace.NewRunFolder(Info.Id),
+                Progress = new PageStepProgress(UiPost.Post, () => RunProgress),
             };
             AppendLog($"Started {Info.Title} on {Project.Name}.");
             var outcome = await Task.Run(() => Tool.RunAsync(ctx, ct), ct);
@@ -143,6 +171,7 @@ public sealed partial class ToolPageViewModel : ObservableObject
             ResultOk = outcome.Ok;
             ResultSummary = outcome.Summary;
             AppendLog(outcome.Ok ? "Finished." : "Finished with problems.");
+            (finalState, finalStep) = outcome.Ok ? (ProgressState.Complete, "Finished") : (ProgressState.Failed, "Finished with problems");
             scope.Complete();
         }
         catch (OperationCanceledException)
@@ -150,6 +179,7 @@ public sealed partial class ToolPageViewModel : ObservableObject
             ResultOk = false;
             ResultSummary = "Cancelled. Anything already written was archived-on-replace, never deleted.";
             AppendLog("Cancelled.");
+            (finalState, finalStep) = (ProgressState.Cancelled, "Cancelled");
             scope.Gate("run", "cancelled");
         }
         catch (Exception ex) when (IsMissingKey(ex))
@@ -158,6 +188,7 @@ public sealed partial class ToolPageViewModel : ObservableObject
             NeedsApiKey = true;
             ResultSummary = MissingKeyMessage;
             AppendLog("Stopped: no Claude API key is set.");
+            finalStep = "Stopped: no Claude API key is set";
             scope.Gate("run", "no-api-key");
         }
         catch (Exception ex)
@@ -165,18 +196,36 @@ public sealed partial class ToolPageViewModel : ObservableObject
             ResultOk = false;
             ResultSummary = "The tool stopped with an error: " + ex.Message;
             AppendLog("Error: " + ex.Message);
+            finalStep = "Stopped with an error";
             scope.Fail(ex);
         }
         finally
         {
+            StopTicker();
             ProgressIndeterminate = false;
             if (ResultOk == true) ProgressValue = 1;
+            // Progress reports posted just before the end land first, then the final state.
+            UiPost.Post(() => RunProgress.Finish(finalState, finalStep));
             IsRunning = false;
             _cts.Dispose(); _cts = null;
             RunningChanged?.Invoke(this, false);
             RefreshCanRun();
         }
     }
+
+    private System.Windows.Threading.DispatcherTimer? _ticker;
+
+    /// <summary>Ticks the elapsed time once a second inside the app (headless tests call Refresh themselves).</summary>
+    private void StartTicker()
+    {
+        if (System.Windows.Application.Current is null) return;
+        _ticker ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromSeconds(1),
+            System.Windows.Threading.DispatcherPriority.Background, (_, _) => RunProgress.Refresh(),
+            System.Windows.Application.Current.Dispatcher);
+        _ticker.Start();
+    }
+
+    private void StopTicker() => _ticker?.Stop();
 
     [RelayCommand(CanExecute = nameof(IsRunning))]
     private void Cancel()
@@ -197,6 +246,7 @@ public sealed partial class ToolPageViewModel : ObservableObject
     internal void ReportProgress(string message, double? fraction)
     {
         AppendLog(message);
+        RunProgress.Message(message.TrimEnd('.', ' ', '…'), fraction);
         if (fraction is { } f)
         {
             ProgressIndeterminate = false;

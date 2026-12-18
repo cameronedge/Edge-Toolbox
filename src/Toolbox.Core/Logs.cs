@@ -52,18 +52,21 @@ public sealed class RunLog : IRunLog
 {
     private readonly IAdminLog? _admin;
     private readonly string _user;
+    private readonly UsageLedger? _ledger;
 
-    public RunLog(IAdminLog? adminLog = null, string? userName = null)
+    /// <param name="ledger">The user's local Claude spend ledger; each run that called Claude is added at its end.</param>
+    public RunLog(IAdminLog? adminLog = null, string? userName = null, UsageLedger? ledger = null)
     {
         _admin = adminLog;
         _user = userName ?? Environment.UserName;
+        _ledger = ledger;
     }
 
     public static string FileFor(IProjectContext project, string userName) =>
         Path.Combine(project.PathOf(FolderStandard.ToolboxData), "runs", AppPaths.SafeFileSegment(userName) + ".jsonl");
 
     public IRunScope Start(string toolId, IProjectContext project) =>
-        new RunScope(FileFor(project, _user), toolId, project.Name, _user, _admin);
+        new RunScope(FileFor(project, _user), toolId, project.Name, _user, _admin, _ledger);
 }
 
 public sealed class RunScope : IRunScope
@@ -73,15 +76,17 @@ public sealed class RunScope : IRunScope
     private readonly string _project;
     private readonly string _user;
     private readonly IAdminLog? _admin;
+    private readonly UsageLedger? _ledger;
+    private readonly DateTimeOffset _started = DateTimeOffset.Now;
     private readonly Stopwatch _sw = Stopwatch.StartNew();
     private long _inTokens, _outTokens;
     private decimal _cost;
     private int _outputs, _archived, _warnings;
     private bool _ended;
 
-    internal RunScope(string file, string tool, string project, string user, IAdminLog? admin)
+    internal RunScope(string file, string tool, string project, string user, IAdminLog? admin, UsageLedger? ledger = null)
     {
-        _file = file; _tool = tool; _project = project; _user = user; _admin = admin;
+        _file = file; _tool = tool; _project = project; _user = user; _admin = admin; _ledger = ledger;
         RunId = $"{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..6]}";
         Write("start", new JsonObject
         {
@@ -154,6 +159,11 @@ public sealed class RunScope : IRunScope
         });
         _admin?.Record($"run.{evt}", _project,
             $"{_tool} {RunId} {secs}s ${_cost:0.00}" + (error is null ? "" : $" ({error})"));
+        if (_ledger is not null && (_cost > 0 || _inTokens > 0 || _outTokens > 0))
+        {
+            try { _ledger.Record(new UsageEntry(_started, _tool, _project, _inTokens, _outTokens, _cost, evt, RunId)); }
+            catch (Exception e) { Debug.WriteLine($"Toolbox usage ledger failed: {e.Message}"); }
+        }
     }
 
     private void Write(string evt, JsonObject fields)

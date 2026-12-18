@@ -83,6 +83,7 @@ public sealed partial class DoorScheduleTool(IClaudeClient claude, IPdfService p
 
         // ---- 1. sheets ----
         ctx.Host.Progress("Reading the PDF to find the door schedule and plan sheets...", 0.02);
+        ctx.Progress.Working("Reading the PDF to find the schedule and plan sheets");
         using var doc = pdf.Open(pdfPath);
         await doc.PrefetchAsync(ct);
         var sheets = await ChooseSheetsAsync(ctx, doc, ct);
@@ -101,6 +102,7 @@ public sealed partial class DoorScheduleTool(IClaudeClient claude, IPdfService p
             bool hasDoors = Regex.IsMatch(text, @"DOOR\s+SCHEDULE", RegexOptions.IgnoreCase) || !Regex.IsMatch(text, @"HARDWARE\s+SET", RegexOptions.IgnoreCase);
             bool hasSets = Regex.IsMatch(text, @"HARDWARE\s+SET|HDW\s+SET|HW\s+SET", RegexOptions.IgnoreCase);
             ctx.Host.Progress($"Reading sheet {name} at high resolution ({i + 1} of {schedulePages.Count})...", 0.1 + 0.3 * i / schedulePages.Count);
+            ctx.Progress.Report($"Reading schedule sheet {name}", i, schedulePages.Count);
             var tiles = await ScheduleTiler.RenderTilesAsync(doc, page, name, ct: ct);
             if (hasDoors)
             {
@@ -120,6 +122,7 @@ public sealed partial class DoorScheduleTool(IClaudeClient claude, IPdfService p
                 setEx.Add(m.ToExtraction());
             }
         }
+        ctx.Progress.Report("Read the schedule sheets", schedulePages.Count, schedulePages.Count);
         var w = DoorScheduleLogic.Assemble(ctx.Project.Name, date, doorEx, setEx);
         foreach (var n in w.ReviewerNotes) ctx.Log.Warning("reader note: " + n);
         if (w.Data.Doors.Count == 0) throw new InvalidOperationException("No doors were read from the chosen sheets.");
@@ -181,6 +184,7 @@ public sealed partial class DoorScheduleTool(IClaudeClient claude, IPdfService p
         // ---- 6. workbook ----
         ct.ThrowIfCancellationRequested();
         ctx.Host.Progress("Writing the door schedule workbook...", 0.85);
+        ctx.Progress.Working("Writing the door schedule workbook");
         var temp = Path.Combine(ctx.WorkFolder, $"doors-{Guid.NewGuid():N}.xlsx");
         DoorScheduleWriteResult written;
         using (var t = DoorScheduleTemplate.Open())
@@ -388,6 +392,7 @@ public sealed partial class DoorScheduleTool(IClaudeClient claude, IPdfService p
         }
         ctx.Log.Input(path);
         ctx.Host.Progress("Reading Edge's scope lines and checking the counts...", 0.42);
+        ctx.Progress.Working("Reading Edge's scope lines");
         var (images, text) = await LoadScopeAsync(ctx, path, ct);
         if (images.Count == 0 && text.Length == 0)
         {
@@ -498,6 +503,7 @@ public sealed partial class DoorScheduleTool(IClaudeClient claude, IPdfService p
                     $"door {d.Door}{(d.Slabs > 1 ? " (pair)" : "")} | {d.Location} | unit {d.Unit} | sheet {h.Sheet ?? $"p{h.PageIndex + 1}"}"));
             }
             ctx.Host.Progress($"Reading handing ({Math.Min(b + HandingBatch, found.Count)} of {found.Count})...", 0.5 + 0.2 * b / Math.Max(1, found.Count));
+            ctx.Progress.Report("Reading door handing from the plans", b, found.Count);
             var res = DoorPrompts.ParseHanding((await AskAsync(ctx,
                 DoorPrompts.ReadHanding(crops, batch.Select(d => (d.Door, d.Location, DoorScheduleLogic.SecureSide(d.Location))).ToList(), _prompts), ct)).Json);
             foreach (var r in res.Doors)
@@ -514,6 +520,7 @@ public sealed partial class DoorScheduleTool(IClaudeClient claude, IPdfService p
                 read++;
             }
         }
+        if (found.Count > 0) ctx.Progress.Report("Read door handing from the plans", found.Count, found.Count);
         var inferred = DoorScheduleLogic.InferStacked(w);
         ctx.Log.Gate("handing read", $"{read} read from the plans, {inferred.Count} inferred from stacks");
     }

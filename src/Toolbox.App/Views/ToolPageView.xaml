@@ -123,9 +123,7 @@
                                    Foreground="{DynamicResource Tb.SubtleTextBrush}" />
                         <TextBlock Text="{Binding RunBlockedReason}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
                     </StackPanel>
-                    <ProgressBar Height="4" VerticalAlignment="Center" Minimum="0" Maximum="1"
-                                 Value="{Binding ProgressValue}" IsIndeterminate="{Binding ProgressIndeterminate}"
-                                 Visibility="{Binding IsRunning, Converter={StaticResource VisibleWhen}}" />
+                    <Border />
                 </DockPanel>
             </Border>
         </StackPanel>
@@ -134,7 +132,70 @@
         <Border Grid.Row="3" Style="{StaticResource Panel}" Margin="0,0,0,8">
             <DockPanel>
                 <Border DockPanel.Dock="Top" Style="{StaticResource PanelHeader}">
-                    <TextBlock Text="Progress" Style="{StaticResource PanelHeaderText}" />
+                    <DockPanel>
+                        <Border DockPanel.Dock="Right" Visibility="{Binding RunProgress.StateText, Converter={StaticResource VisibleWhen}}">
+                            <Border.Style>
+                                <Style TargetType="Border" BasedOn="{StaticResource Badge}">
+                                    <Setter Property="Background" Value="{DynamicResource Tb.ErrorBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding RunProgress.IsComplete}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource Tb.OkBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding RunProgress.State}" Value="Cancelled">
+                                            <Setter Property="Background" Value="{DynamicResource Tb.FlagBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="{Binding RunProgress.StateText}" Style="{StaticResource BadgeText}" />
+                        </Border>
+                        <TextBlock Text="Progress" Style="{StaticResource PanelHeaderText}" />
+                    </DockPanel>
+                </Border>
+                <!-- Progress bar: step, count, elapsed and time left, live Claude cost -->
+                <Border DockPanel.Dock="Top" Padding="12,10,12,10" BorderThickness="0,0,0,1"
+                        BorderBrush="{DynamicResource Tb.GridLineBrush}"
+                        Visibility="{Binding RunProgress.IsVisible, Converter={StaticResource VisibleWhen}}">
+                    <StackPanel>
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding RunProgress.PercentText}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Tb.TextBrush}" Margin="12,0,0,0" />
+                            <TextBlock Text="{Binding RunProgress.Step}" Foreground="{DynamicResource Tb.TextBrush}"
+                                       TextTrimming="CharacterEllipsis" AutomationProperties.Name="Current step" />
+                        </DockPanel>
+                        <ProgressBar Height="6" Margin="0,6,0,6" Minimum="0" Maximum="1"
+                                     Value="{Binding RunProgress.Percent, Mode=OneWay}" IsIndeterminate="{Binding RunProgress.IsIndeterminate}"
+                                     AutomationProperties.Name="Run progress">
+                            <ProgressBar.Style>
+                                <Style TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding RunProgress.IsComplete}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource Tb.OkBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding RunProgress.State}" Value="Failed">
+                                            <Setter Property="Foreground" Value="{DynamicResource Tb.ErrorBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding RunProgress.State}" Value="Cancelled">
+                                            <Setter Property="Foreground" Value="{DynamicResource Tb.FlagBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ProgressBar.Style>
+                        </ProgressBar>
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                                        Visibility="{Binding RunProgress.HasCost, Converter={StaticResource VisibleWhen}}">
+                                <TextBlock Text="&#xE9D2;" Style="{StaticResource IconText}" FontSize="11" Margin="12,0,6,0"
+                                           Foreground="{DynamicResource Tb.SubtleTextBrush}" />
+                                <TextBlock Text="{Binding RunProgress.CostText}" Style="{StaticResource Caption}" AutomationProperties.Name="Claude cost of this run" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding RunProgress.CountText}" Style="{StaticResource Caption}" Margin="0,0,12,0"
+                                           Visibility="{Binding RunProgress.CountText, Converter={StaticResource VisibleWhen}}" />
+                                <TextBlock Text="{Binding RunProgress.TimeText}" Style="{StaticResource Caption}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
                 </Border>
                 <ListBox x:Name="LogList" ItemsSource="{Binding Log}" BorderThickness="0" Background="Transparent"
                          FontFamily="{StaticResource MonoFont}" FontSize="12" Padding="0,4"

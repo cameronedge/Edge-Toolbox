@@ -165,6 +165,7 @@ public static class NarrativeLoader
         NarrativeColumnMap map, CancellationToken ct)
     {
         ctx.Host.Progress("Asking Claude which narrative columns hold what (header titles only)...");
+        ctx.Progress.Working("Claude is reading the narrative column titles");
         try
         {
             var req = prompts.Get(PromptId, "1").ToRequest([new TextPart(PromptText(map))]);

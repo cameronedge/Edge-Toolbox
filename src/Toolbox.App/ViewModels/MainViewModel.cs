@@ -49,6 +49,8 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     public AppSettings Settings { get; private set; }
+    /// <summary>Status bar Claude spend meter and its breakdown flyout.</summary>
+    public UsageMeterViewModel Usage => _shell.Usage;
     /// <summary>Resolved by <see cref="AdminAccess"/> (company admin list; local flag only without a company folder or in DEBUG).</summary>
     public bool IsAdmin { get; private set; }
     public ReviewPresenter Review { get; }
@@ -104,7 +106,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (IsBusy) return;
         var page = new ToolPageViewModel(tool, _shell);
-        page.RunningChanged += (_, running) => IsBusy = running;
+        page.RunningChanged += (_, running) => { IsBusy = running; if (!running) Usage.Refresh(); };
         page.SettingsSaved += (_, _) => RefreshAccess();
         CurrentPage = page;
         _ = page.SetProjectAsync(Project);
@@ -283,6 +285,7 @@ public sealed partial class MainViewModel : ObservableObject
         KeyIsSet = !string.IsNullOrEmpty(_keys.GetApiKey());
         KeyStatus = $"API key: {(KeyIsSet ? "set" : "not set")} ({_keys.KeySource})";
         Channel = "Channel: " + Settings.Channel;
+        Usage.Refresh();
     }
 
     private void SaveSettings() => _settingsStore.Save(Settings);

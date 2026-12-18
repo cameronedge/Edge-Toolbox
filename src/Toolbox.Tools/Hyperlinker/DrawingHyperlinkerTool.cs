@@ -92,9 +92,14 @@ public sealed class DrawingHyperlinkerTool : ITool
                 docs.Add(doc);
                 int total = doc.PageCount;
                 host.Progress($"Reading {Path.GetFileName(path)} ({total} pages)...", baseF);
+                ctx.Progress.Report($"Reading the {name.ToLowerInvariant()} drawing pages", 0, total);
                 bool cached = await PdfPageCache.LoadOrPrefetchAsync(doc, cacheFolder,
-                    new InlineProgress(i => { if (i % 10 == 0 || i == total) host.Progress($"Reading {name}: page {i} of {total}", baseF + 0.25 * 0.9 * i / total); }), ct).ConfigureAwait(false);
-                int ocrd = await OcrScannedPagesAsync(doc, ocrMax, host, ct).ConfigureAwait(false);
+                    new InlineProgress(i =>
+                    {
+                        ctx.Progress.Report($"Reading the {name.ToLowerInvariant()} drawing pages", i, total);
+                        if (i % 10 == 0 || i == total) host.Progress($"Reading {name}: page {i} of {total}", baseF + 0.25 * 0.9 * i / total);
+                    }), ct).ConfigureAwait(false);
+                int ocrd = await OcrScannedPagesAsync(doc, ocrMax, host, ctx.Progress, ct).ConfigureAwait(false);
                 if (ocrd > 0) PdfPageCache.TrySave(doc, cacheFolder);
                 timing.Add($"{name}: {total} pages read in {sw.Elapsed.TotalSeconds:0.0} s{(cached ? " (from cache)" : "")}{(ocrd > 0 ? $", {ocrd} scanned page(s) OCR'd" : "")}");
                 return new LinkSet
@@ -113,6 +118,7 @@ public sealed class DrawingHyperlinkerTool : ITool
 
             // 2. Find the references on the shop sheets and their targets.
             host.Progress("Finding references...", 0.55);
+            ctx.Progress.Working("Finding references on the shop sheets");
             var planner = new HyperlinkPlanner();
             var plan = planner.Plan([shop, arch], null, ct);
             ctx.Log.Gate("hyperlink-found", $"{plan.Refs} refs, {plan.Links.Count} links");
@@ -141,6 +147,7 @@ public sealed class DrawingHyperlinkerTool : ITool
                 l.IsCross ? Path.GetRelativePath(outDir, l.Target.Path) : null, Tooltip: l.Tooltip, HighlightStyle: style)).ToList();
             var temp = Path.Combine(ctx.WorkFolder, "linked-" + Path.GetFileName(outPath));
             host.Progress($"Writing {specs.Count} links into {Path.GetFileName(outPath)}...", 0.7);
+            ctx.Progress.Working($"Writing {specs.Count} links into {Path.GetFileName(outPath)}");
             // The copy sits in the shop PDF's folder, so the relative paths are the same from either file.
             await writer.WriteAsync(shop.Path, temp, specs, ct).ConfigureAwait(false);
             foreach (var d in docs) d.Dispose();
@@ -185,15 +192,16 @@ public sealed class DrawingHyperlinkerTool : ITool
         Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(workFolder))) ?? workFolder, "_pdf-index-cache");
 
     /// <summary>OCR for pages with (almost) no text, up to <paramref name="max"/> pages. Returns how many were read.</summary>
-    private async Task<int> OcrScannedPagesAsync(PdfFileDocument doc, int max, IToolHost host, CancellationToken ct)
+    private async Task<int> OcrScannedPagesAsync(PdfFileDocument doc, int max, IToolHost host, IStepProgress progress, CancellationToken ct)
     {
         if (_ocr is null || max <= 0) return 0;
         var scanned = Enumerable.Range(0, doc.PageCount).Where(p => doc.SizedWords(p).Count < 10).Take(max).ToList();
-        int n = 0;
+        int n = 0, tried = 0;
         foreach (var p in scanned)
         {
             ct.ThrowIfCancellationRequested();
             host.Progress($"OCR of scanned page {p + 1} ({n + 1} of {scanned.Count})...");
+            progress.Report("Reading scanned pages with OCR", tried++, scanned.Count);
             try
             {
                 var (w, _) = doc.PageSize(p);

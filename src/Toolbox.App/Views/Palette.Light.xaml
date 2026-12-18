@@ -27,6 +27,9 @@
     <SolidColorBrush x:Key="Tb.FlagRowBrush" Color="#FFF5DC" />
     <SolidColorBrush x:Key="Tb.OkBrush" Color="#2E7D4F" />
     <SolidColorBrush x:Key="Tb.ErrorBrush" Color="#B3261E" />
+    <!-- Claude spend meter on the status bar (always on the dark chrome) -->
+    <SolidColorBrush x:Key="Tb.MeterWarnBrush" Color="#F2B544" />
+    <SolidColorBrush x:Key="Tb.MeterOverBrush" Color="#FF8F85" />
 
     <!-- Fluent overrides -->
     <Color x:Key="SystemAccentColor">#3F5F7D</Color>
