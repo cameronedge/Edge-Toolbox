@@ -11,7 +11,7 @@ namespace Toolbox.Documents.Excel;
 /// cells point to. This is how pricing columns stay out of memory, logs and prompts.
 /// The file is opened read-only with FileShare.ReadWrite so an open Excel session is not disturbed.
 /// </summary>
-public sealed class ExcelService : IExcelService
+public sealed partial class ExcelService : IExcelService, IExcelLayoutProbe
 {
     public IReadOnlyList<string> SheetNames(string path)
     {

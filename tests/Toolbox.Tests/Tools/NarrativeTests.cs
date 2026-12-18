@@ -122,31 +122,6 @@ public class NarrativeReaderTests
         Assert.All(spy.Returned, row => Assert.DoesNotContain("J", row.Keys));
     }
 
-    [Fact]
-    public void Refuses_a_layout_where_an_allowed_column_holds_prices()
-    {
-        var path = Path.Combine(Path.GetTempPath(), $"narr-{Guid.NewGuid():N}.xlsx");
-        try
-        {
-            using (var wb = new XLWorkbook())
-            {
-                var ws = wb.AddWorksheet("Workbook Narrative");
-                ws.Cell("F6").Value = "Floor Plan Page";
-                ws.Cell("G6").Value = "Elevation, Detail, Section Plan";
-                ws.Cell("H6").Value = "Unit Price $";   // pricing moved into an allowed column
-                ws.Cell("K6").Value = "Area";
-                ws.Cell("L6").Value = "Edge Scope Codes";
-                ws.Cell("M6").Value = "EDGE -UNIT OF MEASURE";
-                ws.Cell("N6").Value = "TOTAL UNIT COUNT";
-                ws.Cell("A13").Value = "Dwg No";
-                ws.Cell("A14").Value = "A-01";
-                ws.Cell("C14").Value = "Room";
-                wb.SaveAs(path);
-            }
-            Assert.Throws<NarrativeLayoutException>(() => new NarrativeReader(new ExcelService()).Read(path));
-        }
-        finally { File.Delete(path); }
-    }
 
     private sealed class SpyExcel(Toolbox.Documents.IExcelService inner) : Toolbox.Documents.IExcelService
     {

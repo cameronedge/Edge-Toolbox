@@ -73,7 +73,7 @@ public static partial class WoPlanner
             var m = index.Resolve(sheet);
             if (!m.Resolved)
             {
-                plan.Unresolved.AddRange(refs.Select(r => $"{r} ({m.Note})"));
+                plan.Unresolved.AddRange(refs.Where(r => !r.InsideRange).Select(r => $"{r} ({m.Note})")); // gaps inside a sheet range are normal
                 continue;
             }
             if (m.Note is not null) plan.Notes.Add(m.Note);

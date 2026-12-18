@@ -352,10 +352,10 @@ public sealed partial class DoorScheduleTool(IClaudeClient claude, IPdfService p
                     text = string.Join("\n", sb.ToString().Split('\n').Where(l => DoorLineRx().IsMatch(l) && !CaseworkRx().IsMatch(l)));
                 }
                 break;
-            default: // narrative workbook, through NarrativeReader only (its column allow-list never reads pricing)
+            default: // narrative workbook, through NarrativeLoader only (columns mapped by title; pricing is never read)
                 try
                 {
-                    var n = new NarrativeReader(excel).Read(path);
+                    var n = await NarrativeLoader.LoadAsync(ctx, excel, path, claude, _prompts, ct);
                     text = string.Join("\n", n.WorkOrders.SelectMany(wo => wo.Lines)
                         .Where(l => DoorLineRx().IsMatch(l.Description) && !CaseworkRx().IsMatch(l.Description))
                         .Select(l => $"{l.DwgNo} | {l.Description} | {l.ScopeCode} | {l.UnitOfMeasure} | {l.QuantityText}"));
