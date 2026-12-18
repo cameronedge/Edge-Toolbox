@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using PdfSharp.Pdf;
 
@@ -9,7 +9,7 @@ internal static class TestPdf
 {
     public sealed record Text(string Value, double UserX, double UserY, double Size = 12);
 
-    public sealed record PageSpec(double Width = 612, double Height = 792, int Rotate = 0, double OffsetX = 0, double OffsetY = 0, IReadOnlyList<Text>? Texts = null);
+    public sealed record PageSpec(double Width = 612, double Height = 792, int Rotate = 0, double OffsetX = 0, double OffsetY = 0, IReadOnlyList<Text>? Texts = null, string? Raw = null);
 
     public static string Create(string path, params PageSpec[] pages)
     {
@@ -33,6 +33,7 @@ internal static class TestPdf
             var sb = new StringBuilder();
             foreach (var t in spec.Texts ?? [])
                 sb.Append(CultureInfo.InvariantCulture, $"BT /F1 {t.Size} Tf 1 0 0 1 {t.UserX} {t.UserY} Tm ({t.Value}) Tj ET\n");
+            if (spec.Raw is not null) sb.Append(spec.Raw).Append('\n');
             var content = new PdfDictionary(doc);
             doc.Internals.AddObject(content);
             content.CreateStream(Encoding.ASCII.GetBytes(sb.ToString()));
