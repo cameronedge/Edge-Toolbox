@@ -41,8 +41,8 @@ public static class AdminSections
     [
         (Diagnostics, "\uE9D9", "AutoCAD, folders, key, disk space; export a support bundle."),
         (Usage, "\uE9D2", "Claude cost and runs per user, tool, project and month."),
-        (HouseRules, "\uE80F", "Company standard and per-project overrides."),
-        (Logs, "\uE7C3", "Run log events, filterable."),
+        (HouseRules, "\uE8A5", "Company standard and per-project overrides."),
+        (Logs, "\uE81C", "Run log events, filterable."),
         (Library, "\uE8F1", "Cut sheet library maintenance."),
         (Flags, "\uE7C1", "Who sees which tools, admins, updates."),
     ];

@@ -51,7 +51,7 @@ public partial class ToolPageView : UserControl
         var ok = _vm?.ResultOk == true;
         ResultIcon.Text = ok ? "" : "";
         ResultIcon.SetResourceReference(TextBlock.ForegroundProperty,
-            ok ? "SystemFillColorSuccessBrush" : "SystemFillColorCautionBrush");
+            ok ? "Tb.OkBrush" : "Tb.FlagBrush");
     }
 
     private void OnInputDragOver(object sender, DragEventArgs e)

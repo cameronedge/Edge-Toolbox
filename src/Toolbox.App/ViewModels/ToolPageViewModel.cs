@@ -39,7 +39,7 @@ public sealed partial class ToolPageViewModel : ObservableObject
 
     public ITool Tool { get; }
     public ToolInfo Info => Tool.Info;
-    public string Glyph => Icons.Glyph(Info.Icon);
+    public string Glyph => Icons.ForTool(Info.Id, Info.Icon);
     public ObservableCollection<InputRowViewModel> Inputs { get; } = [];
     public bool HasInputs => Inputs.Count > 0;
     public ObservableCollection<string> Log { get; } = [];

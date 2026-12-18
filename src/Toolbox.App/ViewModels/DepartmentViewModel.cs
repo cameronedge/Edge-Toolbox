@@ -15,7 +15,7 @@ public abstract record RibbonButtonViewModel(IRelayCommand<RibbonButtonViewModel
 public sealed record ToolButtonViewModel(ITool Tool, IRelayCommand<RibbonButtonViewModel> Open) : RibbonButtonViewModel(Open)
 {
     public override string Title => Tool.Info.Title;
-    public override string Glyph => Icons.Glyph(Tool.Info.Icon);
+    public override string Glyph => Icons.ForTool(Tool.Info.Id, Tool.Info.Icon);
     public override string Description => Tool.Info.Description;
 }
 

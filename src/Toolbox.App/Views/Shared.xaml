@@ -1,13 +1,24 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime"
                     xmlns:v="clr-namespace:Toolbox.App.Views">
+    <!--
+      Toolbox look: crisp, minimal, Revu-like. Colours come from Palette.Light/Dark.xaml (Tb.* keys, swapped by
+      ThemeService). Type scale 12 / 13 / 15 / 20. Spacing on a 4/8 px grid. Corner radius 2-4 px.
+    -->
 
     <v:VisibleWhenConverter x:Key="VisibleWhen" />
     <v:NotEmptyConverter x:Key="NotEmpty" />
     <v:StepVisibleConverter x:Key="StepVisible" />
 
     <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+    <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas</FontFamily>
+    <!-- Fluent theme defaults (body text 13 instead of 14) -->
+    <FontFamily x:Key="ContentControlThemeFontFamily">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <sys:Double x:Key="ControlContentThemeFontSize">13</sys:Double>
 
+    <!-- ===== Text ===== -->
     <Style x:Key="IconText" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
         <Setter Property="FontSize" Value="16" />
@@ -15,43 +26,106 @@
         <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>
 
-    <Style x:Key="Card" TargetType="Border">
-        <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="8" />
-        <Setter Property="Padding" Value="16" />
+    <Style x:Key="PageTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="20" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource Tb.TextBrush}" />
     </Style>
 
     <Style x:Key="SectionHeader" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="16" />
+        <Setter Property="FontSize" Value="15" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Margin" Value="0,0,0,8" />
-        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource Tb.TextBrush}" />
     </Style>
 
     <Style x:Key="Secondary" TargetType="TextBlock">
-        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource Tb.SubtleTextBrush}" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
-    <!-- Flat buttons with our own template (no BasedOn, so they follow ThemeMode switches cleanly). -->
+    <Style x:Key="Caption" TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+        <Setter Property="FontSize" Value="12" />
+    </Style>
+
+    <Style x:Key="FieldLabel" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource Tb.TextBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <!-- ===== Panels ===== -->
+    <!-- A plain bordered panel (content padded). -->
+    <Style x:Key="Card" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource Tb.PanelBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Tb.PanelBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="3" />
+        <Setter Property="Padding" Value="12" />
+    </Style>
+
+    <!-- A panel whose first child is a PanelHeader bar (no padding: the header spans the width). -->
+    <Style x:Key="Panel" TargetType="Border" BasedOn="{StaticResource Card}">
+        <Setter Property="Padding" Value="0" />
+    </Style>
+
+    <Style x:Key="PanelHeader" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource Tb.HeaderBarBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Tb.PanelBorderBrush}" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+        <Setter Property="CornerRadius" Value="3,3,0,0" />
+        <Setter Property="Padding" Value="12,6" />
+        <Setter Property="MinHeight" Value="32" />
+    </Style>
+
+    <Style x:Key="PanelHeaderText" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource Tb.TextBrush}" />
+    </Style>
+
+    <!-- Page header bar (tool, review, admin). -->
+    <Style x:Key="PageHeader" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource Tb.PanelBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Tb.PanelBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="3" />
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+
+    <!-- Small coloured badge (flags, status). Set Background. -->
+    <Style x:Key="Badge" TargetType="Border">
+        <Setter Property="CornerRadius" Value="2" />
+        <Setter Property="Padding" Value="5,1" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="BadgeText" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="White" />
+    </Style>
+
+    <!-- ===== Buttons ===== -->
+    <!-- Flat buttons with our own template (no BasedOn, so they follow theme switches cleanly). -->
     <ControlTemplate x:Key="FlatButtonTemplate" TargetType="Button">
-        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6"
+        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="3"
+                BorderBrush="Transparent" BorderThickness="1"
                 Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
         </Border>
         <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Tb.HoverBrush}" />
             </Trigger>
             <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Tb.PressedBrush}" />
             </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource FocusStrokeColorOuterBrush}" />
-                <Setter TargetName="Bd" Property="BorderThickness" Value="2" />
+                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Tb.AccentBrush}" />
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Opacity" Value="0.45" />
@@ -61,26 +135,185 @@
 
     <Style x:Key="IconButton" TargetType="Button">
         <Setter Property="Template" Value="{StaticResource FlatButtonTemplate}" />
-        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource Tb.TextBrush}" />
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="MinWidth" Value="36" />
-        <Setter Property="Height" Value="36" />
+        <Setter Property="MinWidth" Value="32" />
+        <Setter Property="Height" Value="32" />
         <Setter Property="Padding" Value="8,0" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
 
+    <!-- Buttons on the dark chrome band -->
+    <ControlTemplate x:Key="ChromeButtonTemplate" TargetType="Button">
+        <Border x:Name="Bd" Background="Transparent" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Tb.ChromeHoverBrush}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Tb.ChromeBorderBrush}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+    <Style x:Key="ChromeButton" TargetType="Button">
+        <Setter Property="Template" Value="{StaticResource ChromeButtonTemplate}" />
+        <Setter Property="Foreground" Value="{DynamicResource Tb.ChromeTextBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="MinWidth" Value="28" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+
+    <!-- Ribbon tool button: fixed size, large icon over a 12 px label -->
     <Style x:Key="RibbonButton" TargetType="Button">
         <Setter Property="Template" Value="{StaticResource FlatButtonTemplate}" />
-        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource Tb.TextBrush}" />
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Width" Value="100" />
-        <Setter Property="MinHeight" Value="80" />
-        <Setter Property="Margin" Value="2" />
-        <Setter Property="Padding" Value="4,8,4,6" />
+        <Setter Property="Width" Value="84" />
+        <Setter Property="Height" Value="84" />
+        <Setter Property="Margin" Value="1,0" />
+        <Setter Property="Padding" Value="4,6,4,4" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Top" />
+    </Style>
+
+    <!-- ===== Department tabs + ribbon (TabControl) ===== -->
+    <!-- Page-level tabs (review tables, admin pages): text tabs with an accent underline -->
+    <Style x:Key="SubTab" TargetType="TabItem">
+        <Setter Property="Foreground" Value="{DynamicResource Tb.SubtleTextBrush}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabItem">
+                    <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2"
+                            Padding="12,6" Margin="0,0,2,0" SnapsToDevicePixels="True">
+                        <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Tb.HoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Tb.AccentBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Tb.TextBrush}" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="SubTabs" TargetType="TabControl">
+        <Setter Property="ItemContainerStyle" Value="{StaticResource SubTab}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabControl">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Tb.PanelBorderBrush}" BorderThickness="0,0,0,1" Margin="0,0,0,8">
+                            <TabPanel IsItemsHost="True" />
+                        </Border>
+                        <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" />
+                    </DockPanel>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="RibbonTab" TargetType="TabItem">
+        <Setter Property="Foreground" Value="{DynamicResource Tb.ChromeSubtleTextBrush}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabItem">
+                    <Border x:Name="Bd" Background="Transparent" CornerRadius="3,3,0,0" Padding="14,6" Margin="0,0,2,0">
+                        <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Tb.ChromeHoverBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Tb.ChromeTextBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Tb.RibbonBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Tb.TextBrush}" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="RibbonTabs" TargetType="TabControl">
+        <Setter Property="ItemContainerStyle" Value="{StaticResource RibbonTab}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabControl">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Top" Background="{DynamicResource Tb.ChromeBrush}" Padding="8,0,8,0">
+                            <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1" />
+                        </Border>
+                        <Border Background="{DynamicResource Tb.RibbonBrush}" BorderBrush="{DynamicResource Tb.RibbonBorderBrush}"
+                                BorderThickness="0,0,0,1" Padding="8,6,8,4">
+                            <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" />
+                        </Border>
+                    </DockPanel>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ===== Dense, spreadsheet-like grid ===== -->
+    <Style x:Key="DenseGridHeader" TargetType="DataGridColumnHeader">
+        <Setter Property="Background" Value="{DynamicResource Tb.HeaderBarBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource Tb.TextBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Tb.GridLineBrush}" />
+        <Setter Property="BorderThickness" Value="0,0,1,1" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="6,4" />
+        <Setter Property="MinHeight" Value="26" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="DataGridColumnHeader">
+                    <Grid>
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+                            <DockPanel>
+                                <Path x:Name="SortArrow" DockPanel.Dock="Right" Width="8" Height="5" Margin="6,0,0,0" Stretch="Fill"
+                                      Fill="{DynamicResource Tb.SubtleTextBrush}" Visibility="Collapsed" Data="M0,0 L4,5 L8,0 Z" />
+                                <ContentPresenter VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <Thumb x:Name="PART_RightHeaderGripper" HorizontalAlignment="Right" Width="6" Cursor="SizeWE" Opacity="0" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="SortDirection" Value="Ascending">
+                            <Setter TargetName="SortArrow" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="SortArrow" Property="Data" Value="M0,5 L4,0 L8,5 Z" />
+                        </Trigger>
+                        <Trigger Property="SortDirection" Value="Descending">
+                            <Setter TargetName="SortArrow" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource Tb.HoverBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 </ResourceDictionary>

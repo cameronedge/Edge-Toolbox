@@ -1,0 +1,64 @@
+<!-- Toolbox palette (Light). Swapped by ThemeService; also overrides the Fluent accent with a blue-gray. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Chrome: the slate band behind the title bar and the department tabs, and the status bar -->
+    <SolidColorBrush x:Key="Tb.ChromeBrush" Color="#2B3440" />
+    <SolidColorBrush x:Key="Tb.ChromeHoverBrush" Color="#3A4553" />
+    <SolidColorBrush x:Key="Tb.ChromeBorderBrush" Color="#1D242C" />
+    <SolidColorBrush x:Key="Tb.ChromeTextBrush" Color="#E9EDF2" />
+    <SolidColorBrush x:Key="Tb.ChromeSubtleTextBrush" Color="#AEB8C4" />
+    <!-- Surfaces -->
+    <SolidColorBrush x:Key="Tb.RibbonBrush" Color="#F3F5F8" />
+    <SolidColorBrush x:Key="Tb.RibbonBorderBrush" Color="#D3D9E1" />
+    <SolidColorBrush x:Key="Tb.WindowBrush" Color="#F8F9FB" />
+    <SolidColorBrush x:Key="Tb.PanelBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="Tb.PanelBorderBrush" Color="#D5DBE3" />
+    <SolidColorBrush x:Key="Tb.HeaderBarBrush" Color="#EEF1F5" />
+    <SolidColorBrush x:Key="Tb.GridLineBrush" Color="#E3E7EC" />
+    <SolidColorBrush x:Key="Tb.HoverBrush" Color="#E3E8EE" />
+    <SolidColorBrush x:Key="Tb.PressedBrush" Color="#D3DAE3" />
+    <!-- Text -->
+    <SolidColorBrush x:Key="Tb.TextBrush" Color="#1D242C" />
+    <SolidColorBrush x:Key="Tb.SubtleTextBrush" Color="#5A6573" />
+    <!-- Accent (blue-gray) and markers -->
+    <SolidColorBrush x:Key="Tb.AccentBrush" Color="#3F5F7D" />
+    <SolidColorBrush x:Key="Tb.IconBrush" Color="#3F5F7D" />
+    <SolidColorBrush x:Key="Tb.FlagBrush" Color="#B7791F" />
+    <SolidColorBrush x:Key="Tb.FlagRowBrush" Color="#FFF5DC" />
+    <SolidColorBrush x:Key="Tb.OkBrush" Color="#2E7D4F" />
+    <SolidColorBrush x:Key="Tb.ErrorBrush" Color="#B3261E" />
+
+    <!-- Fluent overrides -->
+    <Color x:Key="SystemAccentColor">#3F5F7D</Color>
+    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#3F5F7D" />
+    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#4B6B89" />
+    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#587894" />
+    <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#3F5F7D" />
+    <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#3F5F7D" />
+    <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#3F5F7D" />
+    <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="TextOnAccentFillColorSecondaryBrush" Color="#FFFFFF" />
+    <!-- Leaf keys: Fluent resolves these statically from its own accent, so set them directly. -->
+    <SolidColorBrush x:Key="AccentButtonBackground" Color="#3F5F7D" />
+    <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#4B6B89" />
+    <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#344F68" />
+    <SolidColorBrush x:Key="AccentButtonBorderBrushPressed" Color="#344F68" />
+    <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#3F5F7D" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#4B6B89" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="#344F68" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#3F5F7D" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#4B6B89" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPressed" Color="#344F68" />
+    <SolidColorBrush x:Key="CheckBoxCheckGlyphForeground" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundPressed" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedFill" Color="#3F5F7D" />
+    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="#3F5F7D" />
+    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStrokePointerOver" Color="#4B6B89" />
+    <Color x:Key="SystemAccentColorDark1">#3F5F7D</Color>
+    <Color x:Key="SystemAccentColorLight2">#3F5F7D</Color>
+    <CornerRadius x:Key="ControlCornerRadius">3</CornerRadius>
+    <CornerRadius x:Key="OverlayCornerRadius">4</CornerRadius>
+</ResourceDictionary>

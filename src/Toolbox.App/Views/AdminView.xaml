@@ -24,21 +24,25 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <DockPanel Margin="0,0,0,8">
-            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" VerticalAlignment="Top"
+        <Border Style="{StaticResource PageHeader}">
+        <DockPanel>
+            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" VerticalAlignment="Center"
                     Command="{Binding DataContext.CloseToolCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                     ToolTip="Close the admin toolbox" AutomationProperties.Name="Close admin toolbox">
                 <TextBlock Text="&#xE711;" Style="{StaticResource IconText}" FontSize="12" />
             </Button>
-            <TextBlock DockPanel.Dock="Left" Text="&#xE7EF;" Style="{StaticResource IconText}" FontSize="32"
-                       VerticalAlignment="Top" Margin="0,2,14,0" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
-            <StackPanel>
-                <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Secondary}" />
+            <Border DockPanel.Dock="Left" Width="36" Height="36" CornerRadius="3" Margin="0,0,12,0" VerticalAlignment="Center"
+                    Background="{DynamicResource Tb.HeaderBarBrush}">
+                <TextBlock Text="&#xE7EF;" Style="{StaticResource IconText}" FontSize="20" Foreground="{DynamicResource Tb.IconBrush}" />
+            </Border>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitle}" />
+                <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Caption}" Margin="0,2,0,0" />
             </StackPanel>
         </DockPanel>
+        </Border>
 
-        <TabControl Grid.Row="1" SelectedIndex="{Binding SelectedIndex}">
+        <TabControl Grid.Row="1" Style="{StaticResource SubTabs}" SelectedIndex="{Binding SelectedIndex}">
             <!-- ===== Diagnostics ===== -->
             <TabItem Header="Diagnostics" DataContext="{Binding Diagnostics}">
                 <DockPanel Margin="0,8,0,0">
@@ -89,7 +93,7 @@
                     </WrapPanel>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding Sources}" Style="{StaticResource Secondary}" Margin="0,0,0,4" />
                     <TextBlock DockPanel.Dock="Bottom" Text="{Binding Total}" FontWeight="SemiBold" Margin="0,8,0,0"
-                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                               Foreground="{DynamicResource Tb.TextBrush}" />
                     <DataGrid ItemsSource="{Binding UsageRows}" AutomationProperties.Name="Usage totals">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Name" Binding="{Binding Key}" Width="*" MinWidth="160" />
@@ -232,7 +236,7 @@
                                 <TextBlock Text="Dry run (nothing copied yet)" Style="{StaticResource SectionHeader}" />
                                 <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
                                     <TextBlock Text="{Binding DryRunText}" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap"
-                                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                               Foreground="{DynamicResource Tb.TextBrush}" />
                                 </ScrollViewer>
                                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                     <Button Content="Import" Command="{Binding ConfirmImportCommand}" Style="{DynamicResource AccentButtonStyle}"
@@ -282,7 +286,7 @@
                                         <CheckBox IsChecked="{Binding Visible}" Margin="0,2">
                                             <TextBlock>
                                                 <Run Text="{Binding Department, Mode=OneWay}" /><Run Text=" / " /><Run Text="{Binding Title, Mode=OneWay}" FontWeight="SemiBold" />
-                                                <Run Text="{Binding Id, Mode=OneWay, StringFormat=[{0}]}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                <Run Text="{Binding Id, Mode=OneWay, StringFormat=[{0}]}" Foreground="{DynamicResource Tb.SubtleTextBrush}" />
                                             </TextBlock>
                                         </CheckBox>
                                     </DataTemplate>

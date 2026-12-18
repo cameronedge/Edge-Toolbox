@@ -4,11 +4,12 @@
         xmlns:core="clr-namespace:Toolbox.Core;assembly=Toolbox.Core"
         xmlns:v="clr-namespace:Toolbox.App.Views"
         Title="Set up Toolbox" Width="620" Height="520" ResizeMode="NoResize"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" UseLayoutRounding="True">
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" UseLayoutRounding="True"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" Background="{DynamicResource Tb.WindowBrush}">
     <DockPanel Margin="24,20">
         <!-- Header -->
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
-            <TextBlock Text="Welcome to Toolbox" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+            <TextBlock Text="Welcome to Toolbox" Style="{StaticResource PageTitle}" />
             <TextBlock Style="{StaticResource Secondary}">
                 <Run Text="{Binding StepNumber, Mode=OneWay}" /><Run Text=": " /><Run Text="{Binding StepTitle, Mode=OneWay}" />
             </TextBlock>
@@ -74,7 +75,7 @@
             <!-- 3: Diagnostics -->
             <DockPanel Visibility="{Binding Step, Converter={StaticResource StepVisible}, ConverterParameter=3}">
                 <TextBlock DockPanel.Dock="Top" Text="{Binding DiagnosticsSummary}" TextWrapping="Wrap" Margin="0,0,0,8"
-                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                           Foreground="{DynamicResource Tb.TextBrush}" />
                 <ListView ItemsSource="{Binding Results}" AutomationProperties.Name="Diagnostics results">
                     <ListView.ItemTemplate>
                         <DataTemplate DataType="{x:Type core:DiagnosticResult}">

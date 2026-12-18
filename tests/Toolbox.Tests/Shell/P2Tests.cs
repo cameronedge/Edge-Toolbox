@@ -162,7 +162,7 @@ public class P2UpdateTests
     {
         using var t = new P2Temp();
         var updates = new FakeUpdates { Next = new(UpdateState.Available, "Update available: 1.2.3", "1.2.3") };
-        using var sp = AppServices.Build(new JsonSettingsStore(t.Sub("settings")), s => s.AddSingleton<IUpdateService>(updates));
+        using var sp = AppServices.Build(new JsonSettingsStore(t.Sub("settings")), s => { s.AddSingleton<IUpdateService>(updates); s.AddSingleton<IDialogService>(new FakeDialogs()); });
         var vm = sp.GetRequiredService<MainViewModel>();
         Assert.False(vm.UpdateAvailable);
         await vm.CheckForUpdatesAsync();
@@ -256,7 +256,7 @@ public class P2AccessTests
         await company.SaveAdminsAsync(["someone-else"]);
         await company.SaveToolVisibilityAsync(new ToolVisibility { Users = new() { [Environment.UserName] = [ToolIds.DoorSchedule] } });
 
-        using var sp = AppServices.Build(store, s => s.AddSingleton<IUpdateService>(new FakeUpdates()));
+        using var sp = AppServices.Build(store, s => { s.AddSingleton<IUpdateService>(new FakeUpdates()); s.AddSingleton<IDialogService>(new FakeDialogs()); });
         var vm = sp.GetRequiredService<MainViewModel>();
         Assert.False(vm.IsAdmin);
         Assert.DoesNotContain(vm.Departments, d => d.Department == Department.Admin);
@@ -277,7 +277,7 @@ public class P2AccessTests
         using var t = new P2Temp();
         var store = new JsonSettingsStore(t.Sub("settings"));
         store.Save(new AppSettings { CompanySharedFolder = t.Sub("shared"), IsAdmin = true });
-        using var sp = AppServices.Build(store, s => s.AddSingleton<IUpdateService>(new FakeUpdates()));
+        using var sp = AppServices.Build(store, s => { s.AddSingleton<IUpdateService>(new FakeUpdates()); s.AddSingleton<IDialogService>(new FakeDialogs()); });
         var flags = new FlagsSectionViewModel(sp.GetRequiredService<AdminServices>());
         Assert.True(flags.CanEditCompany);
         flags.NewUser = @"EDGE\Pat";
@@ -500,7 +500,7 @@ public class P2LibraryTests
         Put(old, @"PDFs\A.pdf", "a"); Put(old, @"AI\AI-X.json", "{}");
         var store = new JsonSettingsStore(t.Sub("settings"));
         store.Save(new AppSettings { CutSheetLibrary = neu, IsAdmin = true });
-        using var sp = AppServices.Build(store, s => s.AddSingleton<IUpdateService>(new FakeUpdates()));
+        using var sp = AppServices.Build(store, s => { s.AddSingleton<IUpdateService>(new FakeUpdates()); s.AddSingleton<IDialogService>(new FakeDialogs()); });
         var lib = new LibrarySectionViewModel(sp.GetRequiredService<AdminServices>());
 
         await lib.PreviewImportAsync(old);
@@ -518,5 +518,31 @@ public class P2LibraryTests
         Assert.Equal(["AI-X"], LibraryMaintenance.AiGenNeedingPdf(neu).Select(e => e.Key));
         File.AppendAllText(Path.Combine(neu, "library.csv"), "\r\nX,MFR,ACME,9,x,Hardware,PDFs\\X.pdf\r\n");
         Assert.Empty(LibraryMaintenance.AiGenNeedingPdf(neu));
+    }
+}
+
+public class P2NoHangTests
+{
+    /// <summary>Without a running WPF app every modal entry point fails fast instead of blocking a test host.</summary>
+    [Fact]
+    public void Real_dialog_service_never_blocks_without_an_app()
+    {
+        using var t = new P2Temp();
+        using var sp = AppServices.Build(new JsonSettingsStore(t.Sub("settings")), s => s.AddSingleton<IUpdateService>(new FakeUpdates()));
+        var d = sp.GetRequiredService<IDialogService>();
+        Assert.IsType<WpfDialogService>(d);
+        Assert.Throws<InvalidOperationException>(() => d.ShowMessage("t", "m"));
+        Assert.Throws<InvalidOperationException>(() => d.ShowSettings());
+        Assert.Throws<InvalidOperationException>(() => d.BrowseFolder("t", null));
+        Assert.Throws<InvalidOperationException>(() => d.SaveFile("t", "*.*|*.*", "x"));
+        // These throw before returning a Task (nothing is awaited), so check synchronously.
+        Assert.True(ThrowsNow(() => d.ConfirmAsync("m", default)));
+        Assert.True(ThrowsNow(() => d.AskAsync(new Question("q", "q?", ["a"]), default)));
+    }
+
+    private static bool ThrowsNow(Func<Task> start)
+    {
+        try { start(); return false; }
+        catch (InvalidOperationException) { return true; }
     }
 }
