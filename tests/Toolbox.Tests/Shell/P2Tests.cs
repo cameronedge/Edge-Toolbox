@@ -57,18 +57,19 @@ internal sealed class FakeUpdates : IUpdateService
     public UpdateCheckResult? Last { get; private set; }
     public event EventHandler<UpdateCheckResult>? Checked;
     public UpdateCheckResult Next { get; set; } = new(UpdateState.NotConfigured, "not configured");
-    public int Downloads { get; private set; }
+    public string? ReadyVersion => Last?.IsAvailable == true ? Last.Version : null;
+    public int Restarts { get; private set; }
+    public int ExitApplies { get; private set; }
+    public int Checks { get; private set; }
     public Task<UpdateCheckResult> CheckAsync(CancellationToken ct = default)
     {
+        Checks++;
         Last = Next;
         Checked?.Invoke(this, Next);
         return Task.FromResult(Next);
     }
-    public Task DownloadAndRestartAsync(IProgress<int>? progress = null, CancellationToken ct = default)
-    {
-        Downloads++;
-        return Task.CompletedTask;
-    }
+    public void RestartToApply() => Restarts++;
+    public void ApplyOnExit() => ExitApplies++;
 }
 
 public class P2UpdateTests
@@ -97,13 +98,17 @@ public class P2UpdateTests
     }
 
     [Fact]
-    public void Default_source_is_an_unset_folder_so_updates_are_not_configured()
+    public void Default_source_is_the_company_release_folder_with_a_channel_subfolder()
     {
         var plan = UpdateSourceSelector.Plan(UpdateSourceConfig.Default, "beta", hasToken: false);
-        Assert.False(plan.Configured);
+        Assert.True(plan.Configured);
         Assert.Equal(UpdateSourceConfig.Folder, plan.Kind);
+        Assert.Equal(UpdateSourceConfig.DefaultFolder, plan.Location);
         Assert.Equal("beta", plan.Channel);
-        Assert.Throws<InvalidOperationException>(() => UpdateSourceSelector.Create(plan, () => null));
+        Assert.False(plan.NeedsToken);
+        Assert.Equal(UpdateSourceConfig.DefaultFolder + @"\beta", UpdateSourceSelector.FeedFolder(plan.Location!, plan.Channel));
+        // A blank folder in company settings also means the default.
+        Assert.Equal(UpdateSourceConfig.DefaultFolder, UpdateSourceSelector.Plan(new(UpdateSourceConfig.Folder, " "), "stable", false).Location);
     }
 
     [Fact]
@@ -114,7 +119,7 @@ public class P2UpdateTests
         Assert.False(plan.NeedsToken);
         Assert.Equal("dev", plan.Channel);
         var src = Assert.IsType<SimpleFileSource>(UpdateSourceSelector.Create(plan, () => null));
-        Assert.Equal(@"\\server\share\Toolbox Releases", src.BaseDirectory.FullName);
+        Assert.Equal(@"\\server\share\Toolbox Releases\dev", src.BaseDirectory.FullName);
     }
 
     [Fact]
@@ -161,21 +166,26 @@ public class P2UpdateTests
     public async Task Update_banner_shows_and_apply_is_blocked_while_a_tool_runs()
     {
         using var t = new P2Temp();
-        var updates = new FakeUpdates { Next = new(UpdateState.Available, "Update available: 1.2.3", "1.2.3") };
+        var updates = new FakeUpdates { Next = new(UpdateState.Ready, UpdateSchedule.ReadyText("1.2.3"), "1.2.3") };
         using var sp = AppServices.Build(new JsonSettingsStore(t.Sub("settings")), s => { s.AddSingleton<IUpdateService>(updates); s.AddSingleton<IDialogService>(new FakeDialogs()); });
         var vm = sp.GetRequiredService<MainViewModel>();
         Assert.False(vm.UpdateAvailable);
         await vm.CheckForUpdatesAsync();
         Assert.True(vm.UpdateAvailable);
-        Assert.Equal("Update available: 1.2.3", vm.UpdateText);
+        Assert.Equal("Update 1.2.3 ready – restart to apply", vm.UpdateText);
         Assert.True(vm.ApplyUpdateCommand.CanExecute(null));
 
-        typeof(MainViewModel).GetProperty(nameof(MainViewModel.IsBusy))!.SetValue(vm, true); // a tool run in progress
+        var isBusy = typeof(MainViewModel).GetProperty(nameof(MainViewModel.IsBusy))!;
+        isBusy.SetValue(vm, true); // a tool run in progress: no restart, no apply on exit
         Assert.False(vm.ApplyUpdateCommand.CanExecute(null));
-        typeof(MainViewModel).GetProperty(nameof(MainViewModel.IsBusy))!.SetValue(vm, false);
+        vm.OnExiting();
+        Assert.Equal(0, updates.ExitApplies);
+        isBusy.SetValue(vm, false);
 
-        await vm.ApplyUpdateCommand.ExecuteAsync(null);
-        Assert.Equal(1, updates.Downloads);
+        vm.ApplyUpdateCommand.Execute(null);
+        Assert.Equal(1, updates.Restarts);
+        vm.OnExiting(); // ignored the restart: applied on a normal exit
+        Assert.Equal(1, updates.ExitApplies);
     }
 }
 

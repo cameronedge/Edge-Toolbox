@@ -12,7 +12,7 @@ namespace Toolbox.App.ViewModels;
 public sealed record OutputItem(string Path, string? ArchivedTo)
 {
     public string FileName => System.IO.Path.GetFileName(Path);
-    public string Detail => ArchivedTo is null ? Path : $"{Path}  (previous version archived)";
+    public string Detail => ArchivedTo is null ? Path : $"{Path} · previous version archived";
 }
 
 /// <summary>The main-area page for one tool: inputs, Run/Cancel, progress log, result.</summary>

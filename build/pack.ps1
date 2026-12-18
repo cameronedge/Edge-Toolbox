@@ -9,9 +9,8 @@
 
 .NOTES
   Local only: this script never uploads or publishes anything.
-  TODO(installer): Velopack per-user installer + dev/beta/stable channels. The app side is in place
-  (Program.cs runs VelopackApp; Services\Updates has the folder / GitHub sources and channel mapping), but the
-  `vpk pack --channel <channel>` step is not wired up yet. See docs\RELEASING.md when it is.
+  Fallback only: a zip copy does not update itself. The real install path is Setup.exe from build\release.ps1
+  (Velopack, per-user, updates itself from the company release folder). See docs\RELEASING.md.
 #>
 [CmdletBinding()]
 param(

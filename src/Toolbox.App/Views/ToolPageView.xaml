@@ -59,8 +59,13 @@
                                         <ColumnDefinition Width="32" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                                        <TextBlock Text="{Binding Label}" Style="{StaticResource FieldLabel}" FontWeight="SemiBold" />
-                                        <TextBlock Text="{Binding ExtensionsText}" FontSize="11" Style="{StaticResource Secondary}" />
+                                        <TextBlock Text="{Binding Label}" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"
+                                                   TextWrapping="Wrap" ToolTip="{Binding AcceptsText}" />
+                                        <Border HorizontalAlignment="Left" Margin="0,3,0,0" Padding="5,0,5,1" CornerRadius="2"
+                                                BorderThickness="1" BorderBrush="{DynamicResource Tb.PanelBorderBrush}"
+                                                Visibility="{Binding IsOptional, Converter={StaticResource VisibleWhen}}">
+                                            <TextBlock Text="Optional" FontSize="11" Foreground="{DynamicResource Tb.SubtleTextBrush}" />
+                                        </Border>
                                     </StackPanel>
                                     <Border Grid.Column="1" BorderThickness="1" CornerRadius="2" Padding="8,3" VerticalAlignment="Center"
                                             BorderBrush="{DynamicResource Tb.PanelBorderBrush}" Background="{DynamicResource Tb.WindowBrush}">

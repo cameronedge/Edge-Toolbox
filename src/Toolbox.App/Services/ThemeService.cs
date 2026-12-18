@@ -5,31 +5,31 @@ using Toolbox.Core;
 namespace Toolbox.App.Services;
 
 /// <summary>
-/// Applies WPF's built-in Fluent theme (Light / Dark / System) plus the Toolbox palette (slate chrome, blue-gray
+/// Applies WPF's built-in Fluent theme (Light or Dark; there is no "System" mode: a saved or default "System"
+/// becomes whichever theme Windows uses now) plus the Toolbox palette (slate chrome, blue-gray
 /// accent: Views\Palette.Light.xaml / Palette.Dark.xaml) and persists the choice.
 /// </summary>
 public sealed class ThemeService(ISettingsStore store)
 {
-    public static readonly string[] Modes = ["System", "Light", "Dark"];
+    public const string Light = "Light";
+    public const string Dark = "Dark";
+    public static readonly string[] Modes = [Light, Dark];
     private const string PaletteMarker = "/Views/Palette.";
-    private bool _watching;
 
-    public string Current { get; private set; } = "System";
+    public string Current { get; private set; } = Light;
 
-    public static ThemeMode ToThemeMode(string name) => name switch
-    {
-        "Light" => ThemeMode.Light,
-        "Dark" => ThemeMode.Dark,
-        _ => ThemeMode.System,
-    };
+    /// <summary>Light or Dark as saved; anything else (the old "System", blank, first run) → the Windows theme now.</summary>
+    public static string Normalize(string? name, Func<bool>? windowsUsesDark = null) =>
+        string.Equals(name, Dark, StringComparison.OrdinalIgnoreCase) ? Dark
+        : string.Equals(name, Light, StringComparison.OrdinalIgnoreCase) ? Light
+        : (windowsUsesDark ?? SystemUsesDark)() ? Dark : Light;
 
-    /// <summary>Whether a mode renders dark (System follows the Windows app setting).</summary>
-    public static bool IsDark(string name) => name switch
-    {
-        "Dark" => true,
-        "Light" => false,
-        _ => SystemUsesDark(),
-    };
+    /// <summary>The theme the toggle switches to.</summary>
+    public static string Other(string current) => current == Dark ? Light : Dark;
+
+    public static ThemeMode ToThemeMode(string name) => Normalize(name) == Dark ? ThemeMode.Dark : ThemeMode.Light;
+
+    public static bool IsDark(string name) => Normalize(name) == Dark;
 
     public static bool SystemUsesDark()
     {
@@ -44,21 +44,30 @@ public sealed class ThemeService(ISettingsStore store)
     public static Uri PaletteUri(bool dark) =>
         new($"pack://application:,,,/Toolbox;component/Views/Palette.{(dark ? "Dark" : "Light")}.xaml", UriKind.Absolute);
 
-    public void Apply(string name)
+    /// <summary>Applies Light or Dark (anything else is normalized to the Windows theme now).</summary>
+    public void Apply(string? name)
     {
-        Current = Modes.Contains(name) ? name : "System";
+        Current = Normalize(name);
         if (Application.Current is not { } app) return;
         app.ThemeMode = ToThemeMode(Current);
-        ApplyPalette(app, IsDark(Current));
-        if (!_watching)
+        ApplyPalette(app, Current == Dark);
+    }
+
+    /// <summary>
+    /// Startup: applies the saved theme. First run, or a saved "System" from older versions, takes the Windows
+    /// theme now and saves it, so the toggle only ever switches between Light and Dark.
+    /// </summary>
+    public string ApplySaved()
+    {
+        var s = store.Load();
+        var theme = Normalize(s.Theme);
+        if (s.Theme != theme)
         {
-            _watching = true;
-            SystemEvents.UserPreferenceChanged += (_, e) =>
-            {
-                if (e.Category == UserPreferenceCategory.General && Current == "System")
-                    app.Dispatcher.BeginInvoke(() => ApplyPalette(app, IsDark(Current)));
-            };
+            s.Theme = theme;
+            store.Save(s);
         }
+        Apply(theme);
+        return theme;
     }
 
     /// <summary>Replaces the palette dictionary; added last so it wins over the Fluent theme's accent keys.</summary>
@@ -70,10 +79,10 @@ public sealed class ThemeService(ISettingsStore store)
         merged.Add(new ResourceDictionary { Source = PaletteUri(dark) });
     }
 
-    /// <summary>Cycles System → Light → Dark, applies and saves it.</summary>
-    public string Cycle()
+    /// <summary>Switches Light ⇄ Dark, applies and saves it.</summary>
+    public string Toggle()
     {
-        var next = Modes[(Array.IndexOf(Modes, Current) + 1) % Modes.Length];
+        var next = Other(Current);
         Apply(next);
         var s = store.Load();
         s.Theme = next;

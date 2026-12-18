@@ -62,14 +62,16 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] public partial IProjectContext? Project { get; private set; }
     [ObservableProperty] public partial string? SelectedRecent { get; set; }
     [ObservableProperty] public partial bool IsBusy { get; private set; }
-    [ObservableProperty] public partial string ThemeName { get; private set; } = "System";
+    [ObservableProperty] public partial string ThemeName { get; private set; } = ThemeService.Light;
     [ObservableProperty] public partial string KeyStatus { get; private set; } = "";
     [ObservableProperty] public partial bool KeyIsSet { get; private set; }
     [ObservableProperty] public partial string Channel { get; private set; } = "";
     [ObservableProperty] public partial string ProjectStatus { get; private set; } = "No project open";
 
-    public string ThemeGlyph => ThemeName switch { "Light" => "", "Dark" => "", _ => "" };
-    partial void OnThemeNameChanged(string value) => OnPropertyChanged(nameof(ThemeGlyph));
+    /// <summary>The toggle shows the theme it switches to (label and icon).</summary>
+    public string ThemeTarget => ThemeService.Other(ThemeName);
+    public string ThemeGlyph => ThemeTarget == ThemeService.Dark ? "\uE708" : "\uE706"; // moon : sun
+    partial void OnThemeNameChanged(string value) { OnPropertyChanged(nameof(ThemeTarget)); OnPropertyChanged(nameof(ThemeGlyph)); }
 
     private void BuildDepartments()
     {
@@ -179,9 +181,9 @@ public sealed partial class MainViewModel : ObservableObject
     // ---- Theme, settings, status ----
 
     [RelayCommand]
-    private void CycleTheme()
+    private void ToggleTheme()
     {
-        ThemeName = _theme.Cycle();
+        ThemeName = _theme.Toggle();
         Settings = _settingsStore.Load();
     }
 
@@ -202,55 +204,78 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshStatus();
     }
 
+    // ---- What's new (once, after an update) ----
+
+    [ObservableProperty] public partial string WhatsNewTitle { get; private set; } = "";
+    [ObservableProperty] public partial string WhatsNewText { get; private set; } = "";
+
+    public void ShowWhatsNew(string version, string notes)
+    {
+        WhatsNewTitle = $"What's new in Toolbox {version}";
+        WhatsNewText = notes;
+    }
+
+    [RelayCommand]
+    private void DismissWhatsNew() => WhatsNewText = "";
+
     // ---- Updates ----
 
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(ApplyUpdateCommand))]
     public partial bool UpdateAvailable { get; private set; }
     [ObservableProperty] public partial string UpdateText { get; private set; } = "";
-    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(ApplyUpdateCommand))]
-    public partial bool IsUpdating { get; private set; }
 
     private void ShowUpdate(UpdateCheckResult r)
     {
-        UpdateAvailable = r.IsAvailable;
-        UpdateText = r.IsAvailable ? r.Message : "";
+        // Only a downloaded update shows; feed problems stay silent (retried later).
+        if (r.IsAvailable) { UpdateAvailable = true; UpdateText = r.Message; }
+        else if (_updates.ReadyVersion is null) { UpdateAvailable = false; UpdateText = ""; }
     }
 
-    /// <summary>Startup check: silent unless an update is found.</summary>
-    public async Task CheckForUpdatesAsync()
+    /// <summary>One background check (and download): silent unless an update is ready.</summary>
+    public async Task<UpdateCheckResult?> CheckForUpdatesAsync()
     {
-        try { await _updates.CheckAsync(); }
-        catch (Exception) { /* never block startup on the update feed */ }
+        try { return await _updates.CheckAsync(); }
+        catch (Exception) { return null; /* never block startup on the update feed */ }
     }
 
-    private bool CanApplyUpdate() => UpdateAvailable && !IsUpdating && !IsBusy;
+    /// <summary>Checks at startup, then every 4 hours (30 minutes after the feed couldn't be reached).</summary>
+    public async Task RunUpdateLoopAsync(Func<TimeSpan, CancellationToken, Task>? delay = null, CancellationToken ct = default)
+    {
+        delay ??= Task.Delay;
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                var r = await CheckForUpdatesAsync();
+                await delay(UpdateSchedule.Next(r), ct);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
 
-    /// <summary>Downloads the update and restarts into it. Never while a tool is running.</summary>
+    private bool CanApplyUpdate() => UpdateAvailable && !IsBusy;
+
+    /// <summary>Restarts into the downloaded update. Never while a tool is running.</summary>
     [RelayCommand(CanExecute = nameof(CanApplyUpdate))]
-    private async Task ApplyUpdateAsync()
+    private void ApplyUpdate()
     {
         if (IsBusy)
         {
-            _shell.Dialogs.ShowMessage("Update", "A tool is running. The update can be installed when it finishes.");
+            _shell.Dialogs.ShowMessage("Update", "A tool is running. Restart to update when it finishes.");
             return;
         }
-        IsUpdating = true;
-        IsBusy = true; // no tool can start while the update downloads
-        try
-        {
-            UpdateText = "Downloading update…";
-            await _updates.DownloadAndRestartAsync(new Progress<int>(p => UpdateText = $"Downloading update… {p}%"));
-        }
+        try { _updates.RestartToApply(); }
         catch (Exception e)
         {
-            UpdateText = "Update failed";
-            _shell.Dialogs.ShowMessage("Update", "The update couldn't be installed: " + e.Message);
+            _shell.Dialogs.ShowMessage("Update", "The update couldn't be applied now: " + e.Message +
+                "\n\nIt will be applied the next time Toolbox starts.");
         }
-        finally
-        {
-            IsBusy = false;
-            IsUpdating = false;
-        }
+    }
+
+    /// <summary>On a normal exit, a downloaded update is applied silently (never while a tool runs).</summary>
+    public void OnExiting()
+    {
+        if (!IsBusy && UpdateAvailable) _updates.ApplyOnExit();
     }
 
     public void RefreshStatus()

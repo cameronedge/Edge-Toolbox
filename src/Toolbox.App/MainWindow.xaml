@@ -91,16 +91,16 @@
                         ToolTip="Settings" AutomationProperties.Name="Settings">
                     <TextBlock Text="&#xE713;" Style="{StaticResource IconText}" FontSize="15" />
                 </Button>
-                <Button DockPanel.Dock="Right" Style="{StaticResource ChromeButton}" Command="{Binding CycleThemeCommand}"
-                        AutomationProperties.Name="Theme" Margin="0,0,4,0">
+                <Button DockPanel.Dock="Right" Style="{StaticResource ChromeButton}" Command="{Binding ToggleThemeCommand}"
+                        AutomationProperties.Name="Switch theme" Margin="0,0,4,0">
                     <Button.ToolTip>
                         <TextBlock>
-                            <Run Text="Theme:" /> <Run Text="{Binding ThemeName, Mode=OneWay}" /><Run Text=" (click to change)" />
+                            <Run Text="Switch to" /> <Run Text="{Binding ThemeTarget, Mode=OneWay}" /><Run Text=" theme" />
                         </TextBlock>
                     </Button.ToolTip>
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{Binding ThemeGlyph}" Style="{StaticResource IconText}" FontSize="14" />
-                        <TextBlock Text="{Binding ThemeName}" Margin="6,0,0,0" FontSize="12" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding ThemeTarget}" Margin="6,0,0,0" FontSize="12" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
             </DockPanel>
@@ -175,8 +175,29 @@
         <!-- ===== Main area ===== -->
         <Grid Grid.Row="2" Margin="12,12,12,8">
             <ContentControl Content="{Binding CurrentPage}" Focusable="False" />
-            <Border Style="{StaticResource Panel}" VerticalAlignment="Top" MaxWidth="640" HorizontalAlignment="Left"
-                    Visibility="{Binding CurrentPage, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}">
+            <StackPanel VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="640"
+                        Visibility="{Binding CurrentPage, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}">
+            <!-- What's new: once, after an update -->
+            <Border Style="{StaticResource Panel}" Margin="0,0,0,8"
+                    Visibility="{Binding WhatsNewText, Converter={StaticResource VisibleWhen}}"
+                    AutomationProperties.Name="What's new">
+                <StackPanel>
+                    <Border Style="{StaticResource PanelHeader}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Command="{Binding DismissWhatsNewCommand}"
+                                    ToolTip="Dismiss" AutomationProperties.Name="Dismiss what's new">
+                                <TextBlock Text="&#xE711;" Style="{StaticResource IconText}" FontSize="10" />
+                            </Button>
+                            <TextBlock Text="&#xE789;" Style="{StaticResource IconText}" FontSize="14" Margin="0,0,8,0"
+                                       Foreground="{DynamicResource Tb.IconBrush}" />
+                            <TextBlock Text="{Binding WhatsNewTitle}" Style="{StaticResource PanelHeaderText}" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <TextBlock Text="{Binding WhatsNewText}" TextWrapping="Wrap" Margin="12,8,12,10"
+                               Foreground="{DynamicResource Tb.TextBrush}" AutomationProperties.Name="Release notes" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Panel}">
                 <StackPanel>
                     <Border Style="{StaticResource PanelHeader}">
                         <StackPanel Orientation="Horizontal">
@@ -207,19 +228,23 @@
                     </Grid>
                 </StackPanel>
             </Border>
+            </StackPanel>
         </Grid>
 
         <!-- ===== Status bar (compact, chrome) ===== -->
         <Border Grid.Row="3" Padding="12,0" Height="26" Background="{DynamicResource Tb.ChromeBrush}">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Right" Text="{Binding Version}" Style="{StaticResource StatusText}" />
-                <Button DockPanel.Dock="Right" Margin="0,0,12,0" Padding="8,0" Height="20" Command="{Binding ApplyUpdateCommand}"
-                        Style="{DynamicResource AccentButtonStyle}" FontSize="12" MinHeight="0"
-                        Visibility="{Binding UpdateText, Converter={StaticResource VisibleWhen}}"
-                        ToolTip="Download the update and restart Toolbox (not while a tool is running)"
-                        AutomationProperties.Name="Install update and restart">
-                    <TextBlock Text="{Binding UpdateText}" />
-                </Button>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,12,0"
+                            Visibility="{Binding UpdateAvailable, Converter={StaticResource VisibleWhen}}">
+                    <TextBlock Text="&#xE896;" Style="{StaticResource IconText}" FontSize="12" Margin="0,0,6,0"
+                               Foreground="{DynamicResource Tb.ChromeTextBrush}" />
+                    <TextBlock Text="{Binding UpdateText}" Style="{StaticResource StatusText}" Margin="0,0,8,0" />
+                    <Button Padding="10,0" Height="20" MinHeight="0" FontSize="12" Command="{Binding ApplyUpdateCommand}"
+                            Style="{DynamicResource AccentButtonStyle}" Content="Restart"
+                            ToolTip="Restart Toolbox into the new version (not while a tool is running)"
+                            AutomationProperties.Name="Restart to update" />
+                </StackPanel>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Ellipse Width="7" Height="7" Margin="0,0,6,0" Fill="{DynamicResource Tb.OkBrush}"
                              Visibility="{Binding KeyIsSet, Converter={StaticResource VisibleWhen}}" />
