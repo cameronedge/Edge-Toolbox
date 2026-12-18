@@ -397,8 +397,7 @@ public sealed class FinishHardwarePackageTool(
 
     private async Task<ClaudeResult> AskAsync(ToolRunContext ctx, ClaudeRequest req, CancellationToken ct)
     {
-        var res = await claude.AskAsync(req, ct);
-        ctx.Log.Usage(res.Usage.Model, res.Usage.InputTokens, res.Usage.OutputTokens, res.Usage.CostUsd);
+        var res = await claude.AskLoggedAsync(ctx.Log, req, ct);
         return res;
     }
 

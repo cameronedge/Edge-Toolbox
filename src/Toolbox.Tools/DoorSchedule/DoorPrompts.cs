@@ -30,6 +30,48 @@ public sealed record DoorScheduleExtraction(
     [property: JsonPropertyName("general_notes")] IReadOnlyList<string> GeneralNotes,
     [property: JsonPropertyName("reviewer_notes")] IReadOnlyList<string> ReviewerNotes);
 
+/// <summary>v3 door_types entry: description + frame said once for all the openings that share them.</summary>
+public sealed record DoorTypeRow(
+    [property: JsonPropertyName("key")] string Key,
+    [property: JsonPropertyName("description")] string Description,
+    [property: JsonPropertyName("frame")] string Frame);
+
+/// <summary>v3 door row: <see cref="Type"/> is a key into the answer's door_types.</summary>
+public sealed record ExtractedDoorRow(
+    [property: JsonPropertyName("door")] string Door,
+    [property: JsonPropertyName("unit")] string Unit,
+    [property: JsonPropertyName("unit_type")] string UnitType,
+    [property: JsonPropertyName("level")] string Level,
+    [property: JsonPropertyName("area")] string Area,
+    [property: JsonPropertyName("location")] string Location,
+    [property: JsonPropertyName("width")] string Width,
+    [property: JsonPropertyName("height")] string Height,
+    [property: JsonPropertyName("thickness")] string Thickness,
+    [property: JsonPropertyName("slabs")] int Slabs,
+    [property: JsonPropertyName("rating")] string Rating,
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("hardware_set")] string HardwareSet,
+    [property: JsonPropertyName("handing")] string Handing,
+    [property: JsonPropertyName("comments")] string Comments,
+    [property: JsonPropertyName("confidence")] double Confidence);
+
+/// <summary>One v3 answer (part) of a sheet's door schedule.</summary>
+public sealed record DoorSchedulePage(
+    [property: JsonPropertyName("sheet")] string? Sheet,
+    [property: JsonPropertyName("door_types")] IReadOnlyList<DoorTypeRow>? DoorTypes,
+    [property: JsonPropertyName("doors")] IReadOnlyList<ExtractedDoorRow>? Doors,
+    [property: JsonPropertyName("more")] bool More,
+    [property: JsonPropertyName("general_notes")] IReadOnlyList<string>? GeneralNotes,
+    [property: JsonPropertyName("reviewer_notes")] IReadOnlyList<string>? ReviewerNotes);
+
+/// <summary>One v3 answer (part) of a sheet's hardware sets.</summary>
+public sealed record HardwareSetsPage(
+    [property: JsonPropertyName("sets")] IReadOnlyList<ExtractedSet>? Sets,
+    [property: JsonPropertyName("more")] bool More,
+    [property: JsonPropertyName("general_notes")] IReadOnlyList<string>? GeneralNotes,
+    [property: JsonPropertyName("extra_blocks")] IReadOnlyList<ExtractedBlock>? ExtraBlocks,
+    [property: JsonPropertyName("reviewer_notes")] IReadOnlyList<string>? ReviewerNotes);
+
 public sealed record ExtractedItem(
     [property: JsonPropertyName("qty")] string Qty,
     [property: JsonPropertyName("desc")] string Desc,
@@ -114,11 +156,18 @@ public static class DoorPrompts
     public const string HandingId = "doors.read-handing";
     public const string ScopeId = "doors.cross-check-scope";
 
-    /// <summary>Pinned prompt versions (v2: live Golden Hotel run, see the prompt files' "changes" line).</summary>
-    public const string ExtractVersion = "2", HandingVersion = "2", ScopeVersion = "1";
+    /// <summary>
+    /// Pinned prompt versions. Extraction v3: read in parts (a limit per answer + the rows already read), so a large
+    /// schedule is never one answer that runs past max_tokens. Handing v2: live Golden Hotel run.
+    /// </summary>
+    public const string ExtractVersion = "3", HandingVersion = "2", ScopeVersion = "1";
 
     public static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
+    /// <summary>
+    /// One part of a sheet's extraction. The images (and system text) are the same for every part of a sheet, so with
+    /// CacheParts the later parts read them from the prompt cache; only the closing "this answer" text changes.
+    /// </summary>
     private static ClaudeRequest Tiles(string id, IReadOnlyList<(byte[] Png, string Label)> tiles, string sheetName, string sheetText,
         string ask, PromptRegistry? registry)
     {
@@ -127,15 +176,27 @@ public static class DoorPrompts
         var p = (registry ?? PromptRegistry.Default).Get(id, ExtractVersion);
         var parts = new List<ClaudePart>();
         parts.AddRange(tiles.Select(t => (ClaudePart)new ImagePart(t.Png, t.Label)));
-        parts.Add(new TextPart($"These {tiles.Count} tiles cover sheet {sheetName}. {ask}\n\nVECTOR TEXT OF THE SHEET (may be garbled; the images win):\n{sheetText}"));
+        parts.Add(new TextPart($"These {tiles.Count} tiles cover sheet {sheetName}.\n\nVECTOR TEXT OF THE SHEET (may be garbled; the images win):\n{sheetText}\n\nTHIS ANSWER: {ask}"));
         return p.ToRequest(parts);
     }
 
-    public static ClaudeRequest ExtractDoorSchedule(IReadOnlyList<(byte[] Png, string Label)> tiles, string sheetName, string sheetText, PromptRegistry? registry = null) =>
-        Tiles(ExtractDoorsId, tiles, sheetName, sheetText, "Return every door in the door schedule.", registry);
+    private static string AlreadyRead(IReadOnlyCollection<string> already, string what) =>
+        already.Count == 0
+            ? $"No {what} have been read from this sheet yet."
+            : $"These {already.Count} {what} are already read from this sheet; do not return them again: {string.Join(", ", already)}.";
 
-    public static ClaudeRequest ExtractHardwareSets(IReadOnlyList<(byte[] Png, string Label)> tiles, string sheetName, string sheetText, PromptRegistry? registry = null) =>
-        Tiles(ExtractSetsId, tiles, sheetName, sheetText, "Return every hardware set box, the set tallies and the general hardware notes.", registry);
+    /// <summary>One part of the door schedule: at most <paramref name="limit"/> openings that are not in <paramref name="alreadyRead"/>.</summary>
+    public static ClaudeRequest ExtractDoorSchedule(IReadOnlyList<(byte[] Png, string Label)> tiles, string sheetName, string sheetText,
+        IReadOnlyCollection<string> alreadyRead, int limit, PromptRegistry? registry = null) =>
+        Tiles(ExtractDoorsId, tiles, sheetName, sheetText,
+            $"Return at most {limit} openings. {AlreadyRead(alreadyRead, "openings")} Set more to true if openings remain after this answer.", registry);
+
+    /// <summary>One part of the hardware sets: at most <paramref name="limit"/> set boxes that are not in <paramref name="alreadyRead"/>.</summary>
+    public static ClaudeRequest ExtractHardwareSets(IReadOnlyList<(byte[] Png, string Label)> tiles, string sheetName, string sheetText,
+        IReadOnlyCollection<string> alreadyRead, int limit, PromptRegistry? registry = null) =>
+        Tiles(ExtractSetsId, tiles, sheetName, sheetText,
+            $"Return at most {limit} hardware set boxes with their tallies{(alreadyRead.Count == 0 ? ", plus the general hardware notes" : "")}. " +
+            $"{AlreadyRead(alreadyRead, "set boxes")} Set more to true if set boxes remain after this answer.", registry);
 
     public static ClaudeRequest ReadHanding(IReadOnlyList<(byte[] Png, string Label)> crops, IReadOnlyList<(string Door, string Location, string SecureSide)> doors,
         PromptRegistry? registry = null)
@@ -159,11 +220,11 @@ public static class DoorPrompts
         return p.ToRequest(parts);
     }
 
-    public static DoorScheduleExtraction ParseDoors(string json) =>
-        JsonSerializer.Deserialize<DoorScheduleExtraction>(json, Json) ?? throw new InvalidDataException("Empty door schedule extraction.");
+    public static DoorSchedulePage ParseDoorPage(string json) =>
+        JsonSerializer.Deserialize<DoorSchedulePage>(json, Json) ?? throw new InvalidDataException("Empty door schedule extraction.");
 
-    public static HardwareSetsExtraction ParseSets(string json) =>
-        JsonSerializer.Deserialize<HardwareSetsExtraction>(json, Json) ?? throw new InvalidDataException("Empty hardware set extraction.");
+    public static HardwareSetsPage ParseSetsPage(string json) =>
+        JsonSerializer.Deserialize<HardwareSetsPage>(json, Json) ?? throw new InvalidDataException("Empty hardware set extraction.");
 
     public static HandingResult ParseHanding(string json) =>
         JsonSerializer.Deserialize<HandingResult>(json, Json) ?? throw new InvalidDataException("Empty handing result.");

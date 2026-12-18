@@ -65,22 +65,48 @@ internal static class GoldenCanned
 
     private static readonly Regex Generated = new(@"^Arch set = [A-Z ]+ SET; carried as Set #\d+;?\s*|^Handing per L\d stack.*$");
 
-    public static string Doors(DoorScheduleData g) => JsonSerializer.Serialize(new
+    /// <summary>A v3 door schedule answer for <paramref name="doors"/> (default: all of them), with a door_types table.</summary>
+    public static string Doors(DoorScheduleData g, IReadOnlyList<DoorOpening>? doors = null, bool more = false, bool first = true, double confidence = 0.95)
     {
-        sheet = "A10.00",
-        doors = g.Doors.Select(d => new
+        doors ??= g.Doors;
+        var types = doors.Select(d => (d.Description, d.Frame)).Distinct().ToList();
+        string Key(DoorOpening d) => "T" + (types.IndexOf((d.Description, d.Frame)) + 1);
+        return JsonSerializer.Serialize(new
         {
-            door = d.Door, unit = d.Unit, unit_type = d.UnitType, level = d.Level, area = d.Area, location = d.Location,
-            width = d.Width, height = d.Height, thickness = d.Thickness, slabs = d.Slabs, rating = d.Rating, description = d.Description,
-            frame = d.Frame,
-            hardware_set = NamedPassage.Contains(d.Door) ? "PASSAGE SET" : NamedPrivacy.Contains(d.Door) ? "PRIVACY SET" : d.Hw.TrimStart('#'),
-            handing = "",
-            comments = Generated.Replace(d.Notes, ""),
-            confidence = 0.95,
-        }),
-        general_notes = new[] { "All levers: Assa Abloy Spree Series RV lever, 619" },
-        reviewer_notes = Array.Empty<string>(),
-    });
+            sheet = "A10.00",
+            door_types = types.Select((t, i) => new { key = "T" + (i + 1), description = t.Description, frame = t.Frame }),
+            doors = doors.Select(d => new
+            {
+                door = d.Door, unit = d.Unit, unit_type = d.UnitType, level = d.Level, area = d.Area, location = d.Location,
+                width = d.Width, height = d.Height, thickness = d.Thickness, slabs = d.Slabs, rating = d.Rating, type = Key(d),
+                hardware_set = NamedPassage.Contains(d.Door) ? "PASSAGE SET" : NamedPrivacy.Contains(d.Door) ? "PRIVACY SET" : d.Hw.TrimStart('#'),
+                handing = "",
+                comments = Generated.Replace(d.Notes, ""),
+                confidence,
+            }),
+            more,
+            general_notes = first ? new[] { "All levers: Assa Abloy Spree Series RV lever, 619" } : [],
+            reviewer_notes = Array.Empty<string>(),
+        });
+    }
+
+    /// <summary>The paging the tool asked for: the row limit and the rows already read.</summary>
+    public static (int Limit, HashSet<string> Read) Paging(ClaudeRequest r)
+    {
+        var text = FakeClaude.TextOf(r);
+        var limit = int.Parse(Regex.Match(text, @"Return at most (\d+)").Groups[1].Value);
+        var m = Regex.Match(text, @"do not return them again: (.*?)\. Set more");
+        var read = m.Success ? m.Groups[1].Value.Split(", ").ToHashSet(StringComparer.OrdinalIgnoreCase) : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return (limit, read);
+    }
+
+    /// <summary>Answers a door schedule part the way the prompt asks: the next openings not yet read, up to the limit.</summary>
+    public static string DoorsPart(DoorScheduleData g, ClaudeRequest r)
+    {
+        var (limit, read) = Paging(r);
+        var rest = g.Doors.Where(d => !read.Contains(d.Door)).ToList();
+        return Doors(g, rest.Take(limit).ToList(), more: rest.Count > limit, first: read.Count == 0);
+    }
 
     public static string Sets(DoorScheduleData g) => JsonSerializer.Serialize(new
     {
@@ -92,6 +118,7 @@ internal static class GoldenCanned
             sheet_tally = s.Set == "#2" ? 16 : (int?)null,
             items = s.Items.Select(i => new { qty = i.Qty, desc = i.Desc, catalog = i.Catalog, finish = i.Finish, mfr = i.Mfr, note = i.Note.StartsWith("ADDED SCOPE - NOT ALLOWED") ? "" : i.Note }),
         }),
+        more = false,
         general_notes = new[] { "Existing connector / bath doors to receive new RV lever" },
         extra_blocks = g.ExtraBlocks.Select(b => new
         {
@@ -126,7 +153,7 @@ internal static class GoldenCanned
 
     public static Func<ClaudeRequest, string> Answer(DoorScheduleData g) => r => r.PromptId switch
     {
-        DoorPrompts.ExtractDoorsId => Doors(g),
+        DoorPrompts.ExtractDoorsId => DoorsPart(g, r),
         DoorPrompts.ExtractSetsId => Sets(g),
         DoorPrompts.HandingId => Handing(g, r),
         DoorPrompts.ScopeId => Scope,
