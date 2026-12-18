@@ -1,0 +1,55 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["scope_lines", "mismatches", "added_scope", "separate_assemblies", "notes"],
+  "properties": {
+    "scope_lines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "text"],
+        "properties": { "code": { "type": "string" }, "text": { "type": "string" } }
+      }
+    },
+    "mismatches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["item", "schedule_count", "scope_count", "sheet_tally", "scope_code", "message"],
+        "properties": {
+          "item": { "type": "string", "minLength": 1 },
+          "schedule_count": { "type": "string" },
+          "scope_count": { "type": "string" },
+          "sheet_tally": { "type": "string" },
+          "scope_code": { "type": "string" },
+          "message": { "type": "string" }
+        }
+      }
+    },
+    "added_scope": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["set", "item_desc", "scope_code"],
+        "properties": {
+          "set": { "type": ["string", "null"] },
+          "item_desc": { "type": "string", "minLength": 1 },
+          "scope_code": { "type": "string" }
+        }
+      }
+    },
+    "separate_assemblies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["door", "reason"],
+        "properties": { "door": { "type": "string", "minLength": 1 }, "reason": { "type": "string" } }
+      }
+    },
+    "notes": { "type": "array", "items": { "type": "string" } }
+  }
+}

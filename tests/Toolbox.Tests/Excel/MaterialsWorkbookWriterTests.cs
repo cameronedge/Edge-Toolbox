@@ -53,6 +53,24 @@ public class MaterialsWorkbookWriterTests : IDisposable
     }
 
     [Fact]
+    public void Users_qty_and_matl_number_survive_a_rewrite()
+    {
+        var first = Path.Combine(_dir, "first.xlsx");
+        var list = new MaterialsList([], [new("AHD-01", "EA", "CABINET HARDWARE - PLEASE SPECIFY", Qty: "12", MatlNo: "M-100200"), new("AHD-02", "EA", "TAB PULL")]);
+        using (var tpl = MaterialsPrompts.OpenTemplate()) new MaterialsWorkbookWriter().Write(tpl, list, new HouseRules(), first);
+        // read it back the way a revision does, and write it again
+        var rows = MaterialsWorkbookReader.Read(new ExcelService(), first);
+        var second = Path.Combine(_dir, "second.xlsx");
+        using (var tpl = MaterialsPrompts.OpenTemplate()) new MaterialsWorkbookWriter().Write(tpl, MaterialsReview.ToList(rows), new HouseRules(), second);
+        using var wb = new XLWorkbook(second);
+        var h = wb.Worksheet("Hardware");
+        Assert.Equal("12", h.Cell(2, 2).GetString());
+        Assert.Equal("M-100200", h.Cell(2, 5).GetString());
+        Assert.Equal("", h.Cell(3, 2).GetString());
+        Assert.Equal("", h.Cell(3, 5).GetString());
+    }
+
+    [Fact]
     public void Never_overwrites_the_destination()
     {
         var dest = Path.Combine(_dir, "exists.xlsx");

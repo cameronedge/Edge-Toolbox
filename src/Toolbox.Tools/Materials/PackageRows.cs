@@ -173,7 +173,7 @@ public static class MaterialsReview
 
     public static MaterialsList ToList(IEnumerable<PackageRow> rows) => new(
         rows.Where(r => r.Kind == PackageKind.Material).Select(r => new MaterialRow(r.Tag, r.Desc)).ToList(),
-        rows.Where(r => r.Kind == PackageKind.Hardware).Select(r => new HardwareRow(r.Tag, r.Um, r.Desc)).ToList());
+        rows.Where(r => r.Kind == PackageKind.Hardware).Select(r => new HardwareRow(r.Tag, r.Um, r.Desc, r.Qty, r.MatlNo)).ToList());
 
     public static List<PackageRow> FromRuled(HouseRulesResult r) =>
     [
@@ -229,30 +229,6 @@ public static class MaterialsWorkbookReader
                 if (V(r, "A").Length > 0)
                     rows.Add(new PackageRow(PackageKind.Hardware, V(r, "A").ToUpperInvariant(), V(r, "D"), V(r, "C"), V(r, "B"), V(r, "E")));
         return rows;
-    }
-
-    /// <summary>
-    /// MaterialsWorkbookWriter never writes QTY (col B) or MAT'L # (col E). On a revision the user's own values are
-    /// put back into the new temp workbook (a work-folder file) so they survive the rewrite.
-    /// </summary>
-    public static int RestoreUserColumns(string tempWorkbook, IReadOnlyList<PackageRow> rows)
-    {
-        var keep = rows.Where(r => r.Kind == PackageKind.Hardware && (r.Qty.Length > 0 || r.MatlNo.Length > 0))
-            .GroupBy(r => r.Tag.Trim(), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-        if (keep.Count == 0) return 0;
-        int n = 0;
-        using var wb = new ClosedXML.Excel.XLWorkbook(tempWorkbook);
-        var ws = wb.Worksheet(MaterialsWorkbookWriter.HardwareSheet);
-        int last = ws.LastRowUsed()?.RowNumber() ?? 1;
-        for (int i = 2; i <= last; i++)
-        {
-            if (!keep.TryGetValue(ws.Cell(i, 1).GetString().Trim(), out var r)) continue;
-            if (r.Qty.Length > 0) ws.Cell(i, 2).SetValue(r.Qty);
-            if (r.MatlNo.Length > 0) ws.Cell(i, 5).SetValue(r.MatlNo);
-            n++;
-        }
-        wb.Save();
-        return n;
     }
 }
 

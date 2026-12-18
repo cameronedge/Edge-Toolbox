@@ -21,6 +21,7 @@ public sealed record RefParseResult(IReadOnlyList<DrawingRef> Refs, IReadOnlyLis
 ///   "1-2-3-4/A730"        -> (1..4, A730)   dashes are LISTS on these drawings, not ranges
 ///   "13,14/A731"          -> (13, A731) (14, A731)
 ///   "A710"                -> (null, A710)
+///   "A7.10"               -> (null, A7.10)
 ///   "A710 5/A758"         -> (null, A710) (5, A758)
 ///   multi-line cells, and "2-3-4\nA750" (details on one line, sheet on the next; Inferred)
 /// Text that is not a reference is kept verbatim in Unparsed, never dropped.
@@ -34,7 +35,8 @@ public static partial class DrawingRefParser
     [GeneratedRegex($@"(?<![A-Z0-9.])(?<d>{Detail}(?:{Sep}{Detail})*)\s*/\s*(?<s>{Sheet})\b", RegexOptions.IgnoreCase)]
     private static partial Regex RefRx();
 
-    [GeneratedRegex($@"(?<![\w/])(?<s>[A-Z]{{1,3}}-?\d{{2,4}}(?:\.\d{{1,3}})?)(?![\w/])", RegexOptions.IgnoreCase)]
+    // A bare sheet needs 2+ digits ("A710") or a dotted number ("A7.10"), so words like "A1" are not taken as sheets.
+    [GeneratedRegex($@"(?<![\w/.])(?<s>[A-Z]{{1,3}}-?(?:\d{{1,4}}\.\d{{1,3}}|\d{{2,4}}))(?![\w/]|\.\d)", RegexOptions.IgnoreCase)]
     private static partial Regex BareSheetRx();
 
     [GeneratedRegex($@"^\s*(?<d>{Detail}(?:{Sep}{Detail})*)\s*$", RegexOptions.IgnoreCase)]

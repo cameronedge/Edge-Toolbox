@@ -23,6 +23,9 @@ public class DrawingRefParserTests
     [InlineData("1/a726", "1/A726")]
     [InlineData("2/A-501", "2/A-501")]
     [InlineData("1/A7.26", "1/A7.26")]
+    [InlineData("A7.10", "A7.10")]
+    [InlineData("A7.10\n2/A8.01", "A7.10 2/A8.01")]
+    [InlineData("A7.10, A7.11", "A7.10 A7.11")]
     public void Parses(string cell, string expected)
     {
         var r = DrawingRefParser.Parse(cell);

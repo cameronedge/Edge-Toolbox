@@ -189,7 +189,6 @@ public sealed class FinishHardwarePackageTests(ITestOutputHelper output)
         var temp = Path.Combine(ctx.WorkFolder, "seed.xlsx");
         using (var t = MaterialsPrompts.OpenTemplate())
             new MaterialsWorkbookWriter().Write(t, MaterialsReview.ToList(rows), new HouseRules(), temp);
-        MaterialsWorkbookReader.RestoreUserColumns(temp, rows);
         await ctx.Writer.CommitAsync(temp, WorkbookPath(ctx.Project.Root));
     }
 
