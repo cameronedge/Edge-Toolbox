@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Toolbox.App.Services;
+using Updates = Toolbox.App.Services.Updates;
 using Toolbox.App.ViewModels;
 using Toolbox.Core;
 
@@ -26,11 +27,11 @@ public partial class App : Application
 #else
         Services = AppServices.Build();
 #endif
-        var settings = Services.GetRequiredService<ISettingsStore>().Load();
-        Services.GetRequiredService<ThemeService>().Apply(settings.Theme);
+        Services.GetRequiredService<ThemeService>().ApplySaved(); // first run or old "System": the Windows theme now
 
         var window = Services.GetRequiredService<MainWindow>();
         MainWindow = window;
+        _window = window;
         window.Show();
 
         // First launch (or the library path is missing): short, skippable setup wizard.
@@ -41,12 +42,35 @@ public partial class App : Application
             window.ViewModel.RefreshAccess();
         }
 
-        // Update check in the background: shows "Update available: x.y.z" in the status bar if there is one.
-        _ = window.ViewModel.CheckForUpdatesAsync();
+        // Once after an update: the release notes that came with it.
+        ShowWhatsNew(window);
+
+        // Updates: check now and every 4 hours, download in the background, "Update x.y.z ready – restart to apply".
+        _ = window.ViewModel.RunUpdateLoopAsync(ct: _updateLoop.Token);
+    }
+
+    private readonly CancellationTokenSource _updateLoop = new();
+    private MainWindow? _window; // Application.MainWindow is already null by OnExit
+
+    private void ShowWhatsNew(MainWindow window)
+    {
+        try
+        {
+            var version = window.ViewModel.Version.TrimStart('v');
+            if (Services is null
+                || Updates.WhatsNew.Take(Services.GetRequiredService<JsonSettingsStore>(), version, AppContext.BaseDirectory) is not { } notes)
+                return;
+            window.ViewModel.ShowWhatsNew(version, notes); // inline panel, not a modal box: never blocks startup
+        }
+        catch (Exception ex) { WriteCrash(ex); }
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _updateLoop.Cancel();
+        // A downloaded update the user didn't restart for is applied now, after the app closes.
+        try { _window?.ViewModel.OnExiting(); }
+        catch (Exception ex) { WriteCrash(ex); }
         Services?.Dispose();
         base.OnExit(e);
     }

@@ -36,13 +36,14 @@ public partial class SettingsDialog : Window
         LibraryBox.Text = _settings.CutSheetLibrary;
         SharedBox.Text = _settings.CompanySharedFolder ?? "";
         (keys.KeySource == "personal" ? PersonalKey : CompanyKey).IsChecked = true;
-        ChannelBox.ItemsSource = UpdateChannels.All;
+        var current = UpdateChannels.ToVelopack(_settings.Channel);
+        ChannelBox.ItemsSource = UpdateChannels.Selectable.Contains(current) ? UpdateChannels.Selectable : [.. UpdateChannels.Selectable, current];
         ChannelBox.SelectedItem = UpdateChannels.ToVelopack(_settings.Channel);
         AdminBox.IsChecked = _settings.IsAdmin;
         // The local flag only counts without a company folder (or in a developer build): hide it otherwise.
         if (!access.LocalFlagCounts) AdminBox.Visibility = Visibility.Collapsed;
         AdminHint.Text = access.Explain();
-        UpdateResult.Text = updates.Last?.Message ?? "";
+        UpdateResult.Text = updates.Last?.Message ?? "Beta gets new versions first. Switching to stable waits for the next stable version (never a downgrade).";
         MaxHeight = SystemParameters.WorkArea.Height; // 150% scaling on small screens: scroll instead of clipping
         _cap = company.MonthlyCapUsd();
         CapBox.Text = _cap.ToString("0.00", CultureInfo.InvariantCulture);
@@ -118,7 +119,7 @@ public partial class SettingsDialog : Window
         {
             var r = await _updates.CheckAsync();
             UpdateResult.Text = r.IsAvailable
-                ? r.Message + ". Close Settings and click the update button at the bottom of the window to install it."
+                ? r.Message + " (button at the bottom of the window)."
                 : r.Message;
         }
         catch (Exception ex) { UpdateResult.Text = "Couldn't check: " + ex.Message; }

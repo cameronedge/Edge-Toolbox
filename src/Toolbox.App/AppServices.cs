@@ -88,8 +88,9 @@ public static class AppServices
         s.AddSingleton<CompanySettingsService>();
         s.AddSingleton<AdminAccess>();
         s.AddSingleton<UpdateTokenStore>(_ => new UpdateTokenStore(settings));
-        s.AddSingleton<VelopackUpdateService>();
-        s.AddSingleton<IUpdateService>(sp => sp.GetRequiredService<VelopackUpdateService>());
+        s.AddSingleton<IUpdateEngine, VelopackEngine>();
+        s.AddSingleton<UpdateService>();
+        s.AddSingleton<IUpdateService>(sp => sp.GetRequiredService<UpdateService>());
         s.AddTransient<FirstRunViewModel>();
         s.AddSingleton<ThemeService>();
         s.AddSingleton<ReviewPresenter>();

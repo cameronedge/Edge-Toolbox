@@ -2,13 +2,22 @@
 
 Thanks for trying Toolbox. This is an early test build, so expect rough edges. Please tell the admin about anything odd.
 
-## 1. Install (unzip and run)
+## 1. Install once, then updates arrive by themselves
 
-1. Copy `Toolbox-<version>-win-x64.zip` to your PC, for example to `Documents\Toolbox`.
-2. Right-click the zip, choose **Extract All…**, and open the extracted folder.
-3. Double-click **Toolbox.exe**. You don't need admin rights or a .NET install.
+1. Run **EdgeToolbox.App-beta-Setup.exe**. The admin sends it, or it's in `Z:\Shared\Edge\Engineering\Drafting and Engineering\Toolbox\Releases\beta`.
+   - It installs just for you: no admin rights, no .NET install. Toolbox starts, and it's in the Start menu.
    - If Windows SmartScreen says "Windows protected your PC", click **More info**, then **Run anyway**. The test build isn't signed yet.
-4. To update later, delete the old folder and extract the new zip. Your settings are kept in `%LOCALAPPDATA%\EdgeToolbox`.
+2. You never reinstall.
+   - Toolbox checks for a new version when it starts and every few hours, and downloads it in the background.
+   - When it's ready, the bottom bar says **Update x.y.z ready – restart to apply**. Click **Restart**, or just keep working: the update is applied the next time you close Toolbox.
+   - Toolbox never updates while a tool is running.
+   - After an update, a short **What's new** note shows once on the start page.
+3. Settings > Updates and access > **Release channel**:
+   - **beta** gets new versions first.
+   - **stable** gets only finished releases. Switching to stable waits for the next stable version.
+4. Away from the office (Z: not mapped), Toolbox works normally and checks again later.
+5. Your settings stay in `%LOCALAPPDATA%\EdgeToolbox` and your key in Windows Credential Manager, so updates keep both.
+6. If you had the old zip copy, delete that folder and install with Setup.exe once.
 
 ## 2. First-run setup (about 1 minute)
 

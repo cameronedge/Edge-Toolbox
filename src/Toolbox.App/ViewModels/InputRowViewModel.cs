@@ -11,8 +11,11 @@ namespace Toolbox.App.ViewModels;
 public sealed partial class InputRowViewModel(InputSpec spec, IDialogService dialogs, IDiagnostics diagnostics) : ObservableObject
 {
     public InputSpec Spec { get; } = spec;
-    public string Label => Spec.Required ? Spec.Label : Spec.Label + " (optional)";
+    /// <summary>The tool's own label, unchanged; optional inputs get a separate "Optional" tag in the view.</summary>
+    public string Label => Spec.Label;
+    public bool IsOptional => !Spec.Required;
     public string ExtensionsText => string.Join(", ", Spec.Extensions);
+    public string AcceptsText => !Spec.Extensions.Any() ? "" : "Accepts " + ExtensionsText;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPath), nameof(FileName))]
     public partial string? Path { get; set; }
