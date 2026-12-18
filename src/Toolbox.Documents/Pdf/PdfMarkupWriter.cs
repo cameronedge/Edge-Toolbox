@@ -23,11 +23,11 @@ public sealed class PdfMarkupWriter : IPdfMarkupWriter
     public PdfMarkupWriter(Func<DateTimeOffset> clock) { _clock = clock; }
 
     public Task WriteAsync(string source, string destTemp, IReadOnlyList<Markup> markups, CancellationToken ct = default) =>
-        Task.Run(() =>
+        Task.Run(() => WithReadableSources(map =>
         {
             CheckNotSame(source, destTemp);
             EnsureDestFolder(destTemp);
-            using var doc = OpenModify(source);
+            using var doc = OpenModify(map(source));
             var ctx = new Ctx(doc, PdfDate(_clock()));
             foreach (var m in markups)
             {
@@ -39,7 +39,7 @@ public sealed class PdfMarkupWriter : IPdfMarkupWriter
                 AddAnnot(doc, page, annot);
             }
             doc.Save(destTemp);
-        }, ct);
+        }), ct);
 
     private sealed class Ctx(PdfDocument doc, string date)
     {

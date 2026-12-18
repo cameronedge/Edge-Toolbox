@@ -1,4 +1,4 @@
-﻿using PdfSharp.Pdf;
+using PdfSharp.Pdf;
 using static Toolbox.Documents.Pdf.PdfWriteHelpers;
 
 namespace Toolbox.Documents.Pdf;
@@ -40,12 +40,12 @@ public sealed class PdfLinkWriter : IPdfLinkWriter
     public PdfLinkWriter(Func<DateTimeOffset> clock) { _clock = clock; }
 
     public Task WriteAsync(string source, string destTemp, IReadOnlyList<LinkSpec> links, CancellationToken ct = default) =>
-        Task.Run(() =>
+        Task.Run(() => WithReadableSources(map =>
         {
             CheckNotSame(source, destTemp);
             EnsureDestFolder(destTemp);
             var sourceDir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(source)) ?? ".";
-            using var doc = OpenModify(source);
+            using var doc = OpenModify(map(source));
             var date = PdfDate(_clock());
             if (RemoveExisting) RemoveMarked(doc);
             var remoteFrames = new Dictionary<string, List<PageFrame>>(StringComparer.OrdinalIgnoreCase);
@@ -124,7 +124,7 @@ public sealed class PdfLinkWriter : IPdfLinkWriter
                 AddAnnot(doc, page, link);
             }
             doc.Save(destTemp);
-        }, ct);
+        }), ct);
 
     /// <summary>
     /// The link's own style ("link-appearance", "border-only"); the contract default "companion-square"

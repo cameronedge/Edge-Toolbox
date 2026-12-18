@@ -25,17 +25,20 @@ public sealed class PdfService : IPdfService
         {
             CheckNotSame(source, destTemp);
             EnsureDestFolder(destTemp);
-            using var src = OpenImport(source);
-            using var outDoc = NewDoc();
-            foreach (var p in pages)
+            WithReadableSources(map =>
             {
-                ct.ThrowIfCancellationRequested();
-                if (p < 0 || p >= src.PageCount)
-                    throw new ArgumentOutOfRangeException(nameof(pages), $"Page {p} is outside 0..{src.PageCount - 1} of {source}.");
-                outDoc.AddPage(src.Pages[p]);
-            }
-            StripDanglingLinks(outDoc);
-            outDoc.Save(destTemp);
+                using var src = OpenImport(map(source));
+                using var outDoc = NewDoc();
+                foreach (var p in pages)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (p < 0 || p >= src.PageCount)
+                        throw new ArgumentOutOfRangeException(nameof(pages), $"Page {p} is outside 0..{src.PageCount - 1} of {source}.");
+                    outDoc.AddPage(src.Pages[p]);
+                }
+                StripDanglingLinks(outDoc);
+                outDoc.Save(destTemp);
+            });
         }, ct);
 
     public Task MergeAsync(IReadOnlyList<string> sources, string destTemp, CancellationToken ct = default) =>
@@ -43,15 +46,18 @@ public sealed class PdfService : IPdfService
         {
             foreach (var s in sources) CheckNotSame(s, destTemp);
             EnsureDestFolder(destTemp);
-            using var outDoc = NewDoc();
-            foreach (var s in sources)
+            WithReadableSources(map =>
             {
-                ct.ThrowIfCancellationRequested();
-                using var src = OpenImport(s);
-                for (int i = 0; i < src.PageCount; i++) outDoc.AddPage(src.Pages[i]);
-            }
-            StripDanglingLinks(outDoc);
-            outDoc.Save(destTemp);
+                using var outDoc = NewDoc();
+                foreach (var s in sources)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    using var src = OpenImport(map(s));
+                    for (int i = 0; i < src.PageCount; i++) outDoc.AddPage(src.Pages[i]);
+                }
+                StripDanglingLinks(outDoc);
+                outDoc.Save(destTemp);
+            });
         }, ct);
 
     /// <summary>
@@ -59,7 +65,7 @@ public sealed class PdfService : IPdfService
     /// takes seconds to open, so a per-package open would dominate). Parts with null Pages copy every page.
     /// </summary>
     public Task AssembleAsync(IReadOnlyList<PdfAssembly> outputs, IProgress<int>? progress = null, CancellationToken ct = default) =>
-        Task.Run(() =>
+        Task.Run(() => WithReadableSources(map =>
         {
             var sources = new Dictionary<string, PdfDocument>(StringComparer.OrdinalIgnoreCase);
             try
@@ -74,7 +80,7 @@ public sealed class PdfService : IPdfService
                     if (!string.IsNullOrEmpty(o.Title)) outDoc.Info.Title = o.Title;
                     foreach (var part in o.Parts)
                     {
-                        var full = System.IO.Path.GetFullPath(part.Source);
+                        var full = map(part.Source); // also marks this source as the one being copied
                         if (!sources.TryGetValue(full, out var src)) sources[full] = src = OpenImport(full);
                         var pages = part.Pages ?? Enumerable.Range(0, src.PageCount).ToList();
                         foreach (var p in pages)
@@ -94,7 +100,7 @@ public sealed class PdfService : IPdfService
             {
                 foreach (var s in sources.Values) s.Dispose();
             }
-        }, ct);
+        }), ct);
 
     private static PdfDocument NewDoc()
     {

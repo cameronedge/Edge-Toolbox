@@ -191,6 +191,63 @@ internal static class PdfWriteHelpers
         return PdfSharp.Pdf.IO.PdfReader.Open(fs, PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import);
     }
 
+    /// <summary>
+    /// Runs a PDFsharp operation. Some PDFs (e.g. object-stream files where one stream references an object
+    /// in another) make PDFsharp 6.2.4 throw "The given key 'N 0' was not present" while copying pages, although
+    /// Revu and Acrobat read them fine. When that happens, the source file the operation was working on is
+    /// re-saved by PdfPig into a plain PDF in a temp folder and the whole operation is retried with it.
+    /// <paramref name="body"/> must ask <c>map(path)</c> for the path to open, for every source it opens.
+    /// The original files are only read; the plain copies are temp files removed afterwards.
+    /// </summary>
+    public static void WithReadableSources(Action<Func<string, string>> body)
+    {
+        var plain = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                string? last = null;
+                string Map(string path)
+                {
+                    var full = System.IO.Path.GetFullPath(path);
+                    last = full;
+                    return plain.TryGetValue(full, out var p) ? p : full;
+                }
+                try { body(Map); return; }
+                catch (Exception e) when (IsPdfSharpReadBug(e) && last is not null && !plain.ContainsKey(last) && attempt < 8)
+                {
+                    plain[last] = PlainCopy(last);
+                }
+            }
+        }
+        finally
+        {
+            foreach (var p in plain.Values)
+                try { File.Delete(p); } catch (IOException) { } catch (UnauthorizedAccessException) { } // safe-write-ok: our own temp copy in %TEMP%\toolbox-pdf
+        }
+    }
+
+    internal static bool IsPdfSharpReadBug(Exception e)
+    {
+        for (var x = e; x is not null; x = x.InnerException)
+            if (x is KeyNotFoundException || x is PdfSharp.Pdf.IO.PdfReaderException) return true;
+        return false;
+    }
+
+    /// <summary>Re-saves a PDF with PdfPig (no object streams) into %TEMP%\toolbox-pdf; returns the new path.</summary>
+    internal static string PlainCopy(string path)
+    {
+        var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "toolbox-pdf");
+        Directory.CreateDirectory(dir);
+        var dest = System.IO.Path.Combine(dir, $"{Guid.NewGuid():N}.pdf");
+        using (var fs = new FileStream(dest, FileMode.CreateNew, FileAccess.Write)) // safe-write-ok: new temp file in %TEMP%\toolbox-pdf
+        {
+            var bytes = UglyToad.PdfPig.Writer.PdfMerger.Merge(path);
+            fs.Write(bytes, 0, bytes.Length);
+        }
+        return dest;
+    }
+
     public static void EnsureDestFolder(string dest)
     {
         var dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(dest));
