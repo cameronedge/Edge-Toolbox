@@ -103,6 +103,12 @@ public sealed class RunScope : IRunScope
 
     public void Input(string path) => Write("input", new JsonObject { ["path"] = path });
 
+    public void Input(string path, string? role)
+    {
+        if (string.IsNullOrWhiteSpace(role)) { Input(path); return; }
+        Write("input", new JsonObject { ["path"] = path, ["role"] = role });
+    }
+
     public void Output(WriteResult result)
     {
         _outputs++;

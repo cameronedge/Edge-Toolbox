@@ -27,9 +27,10 @@ public sealed partial class MainViewModel : ObservableObject
 
     public MainViewModel(ISettingsStore settingsStore, IKeyStore keys, IProjectContextFactory projects,
         ThemeService theme, ShellContext shell, ReviewPresenter review, ToolCatalog tools, AdminServices admin,
-        AdminAccess access, IUpdateService updates)
+        AdminAccess access, IUpdateService updates, ProjectFilesViewModel files)
     {
         Review = review;
+        Files = files;
         _settingsStore = settingsStore;
         _keys = keys;
         _projects = projects;
@@ -54,6 +55,8 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Resolved by <see cref="AdminAccess"/> (company admin list; local flag only without a company folder or in DEBUG).</summary>
     public bool IsAdmin { get; private set; }
     public ReviewPresenter Review { get; }
+    /// <summary>The Project files side pane (linked inputs and outputs of the open project).</summary>
+    public ProjectFilesViewModel Files { get; }
     public ObservableCollection<string> RecentProjects { get; } = [];
     public ObservableCollection<DepartmentViewModel> Departments { get; } = [];
     public string Version { get; } = "v" + (Assembly.GetExecutingAssembly()
@@ -106,7 +109,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (IsBusy) return;
         var page = new ToolPageViewModel(tool, _shell);
-        page.RunningChanged += (_, running) => { IsBusy = running; if (!running) Usage.Refresh(); };
+        page.RunningChanged += (_, running) => { IsBusy = running; if (!running) { Usage.Refresh(); _ = Files.RefreshAsync(); } };
         page.SettingsSaved += (_, _) => RefreshAccess();
         CurrentPage = page;
         _ = page.SetProjectAsync(Project);
@@ -153,6 +156,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         Project = _projects.Open(root);
         ProjectStatus = Project.Root;
+        Files.SetProject(Project);
         AddRecent(Project.Root);
         _shell.AdminLog.Record("project.open", Project.Name);
         if (CurrentPage is ToolPageViewModel page) await page.SetProjectAsync(Project);

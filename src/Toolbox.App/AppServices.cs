@@ -4,6 +4,7 @@ using Toolbox.App.Services;
 using Toolbox.App.Services.Updates;
 using Toolbox.App.ViewModels;
 using Toolbox.App.ViewModels.Admin;
+using Toolbox.App.ViewModels.PdfViewer;
 using Toolbox.Claude;
 using Toolbox.Core;
 using Toolbox.Documents;
@@ -109,6 +110,15 @@ public static class AppServices
         });
         s.AddSingleton<ShellContext>();
         s.AddSingleton<AdminServices>();
+        s.AddSingleton<ProjectFilesService>();
+        s.AddSingleton<IFileLauncher, ShellFileLauncher>();
+        s.AddSingleton(sp => new PdfViewerServices(sp.GetRequiredService<ISafeFileWriter>(), sp.GetRequiredService<IPdfMarkupWriter>(),
+            sp.GetRequiredService<IWorkspace>(), sp.GetRequiredService<IRunLog>(), path => sp.GetRequiredService<PdfService>().Open(path)));
+        s.AddSingleton<PdfViewerLauncher>();
+        s.AddSingleton(sp => new ProjectFilesViewModel(sp.GetRequiredService<ProjectFilesService>(), sp.GetRequiredService<IFileLauncher>())
+        {
+            OpenInViewer = sp.GetRequiredService<PdfViewerLauncher>().Open,
+        });
         s.AddSingleton<MainViewModel>();
         s.AddTransient<MainWindow>();
 

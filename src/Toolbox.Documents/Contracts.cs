@@ -29,7 +29,7 @@ public interface IPdfService
     Task MergeAsync(IReadOnlyList<string> sources, string destTemp, CancellationToken ct = default);
 }
 
-public enum MarkupKind { Cloud, Callout, Arrow, Rectangle, Highlight, Text }
+public enum MarkupKind { Cloud, Callout, Arrow, Rectangle, Highlight, Text, Ink, Line }
 
 /// <summary>A markup that must appear in Bluebeam's Markups List and stay editable.</summary>
 public sealed record Markup(
@@ -42,7 +42,8 @@ public sealed record Markup(
     string ColorHex = "#FF0000",
     (double X, double Y)? LeaderTo = null,
     IReadOnlyList<(double X, double Y)>? Vertices = null,
-    double FontSize = 9);
+    double FontSize = 9,
+    double LineWidth = 0); // points; 0 = the kind's default. Ink: Vertices is the stroke. Line: Vertices [start, end].
 
 public interface IPdfMarkupWriter
 {

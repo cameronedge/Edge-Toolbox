@@ -57,6 +57,8 @@ public sealed class PdfMarkupWriter : IPdfMarkupWriter
         MarkupKind.Rectangle => Rectangle(c, f, m),
         MarkupKind.Highlight => Highlight(c, f, m),
         MarkupKind.Text => TextBox(c, f, m, border: false),
+        MarkupKind.Ink => Ink(c, f, m),
+        MarkupKind.Line => Line(c, f, m),
         _ => throw new NotSupportedException(m.Kind.ToString()),
     };
 
@@ -89,7 +91,7 @@ public sealed class PdfMarkupWriter : IPdfMarkupWriter
 
     private static PdfDictionary Cloud(Ctx c, PageFrame f, Markup m)
     {
-        const double lw = 1.5;
+        double lw = Lw(m, 1.5);
         var api = m.Vertices is { Count: >= 3 } v
             ? v.ToList()
             : [(m.Box.X, m.Box.Y), (m.Box.X + m.Box.W, m.Box.Y), (m.Box.X + m.Box.W, m.Box.Y + m.Box.H), (m.Box.X, m.Box.Y + m.Box.H)];
@@ -186,7 +188,7 @@ public sealed class PdfMarkupWriter : IPdfMarkupWriter
 
     private static PdfDictionary TextBox(Ctx c, PageFrame f, Markup m, bool border)
     {
-        double lw = border ? 1 : 0;
+        double lw = border ? Lw(m, 1) : 0;
         var (box, lines) = Layout(m.Box, m.Text, SizeOf(m));
         var rect = f.ToUser(box);
         var col = Color(m);
@@ -208,7 +210,7 @@ public sealed class PdfMarkupWriter : IPdfMarkupWriter
 
     private static PdfDictionary Callout(Ctx c, PageFrame f, Markup m)
     {
-        const double lw = 1, margin = 5.5;
+        double lw = Lw(m, 1), margin = 5.5 + lw;
         var (box, lines) = Layout(m.Box, m.Text, SizeOf(m));
         var target = m.LeaderTo!.Value;
 
@@ -275,7 +277,7 @@ public sealed class PdfMarkupWriter : IPdfMarkupWriter
 
     private static PdfDictionary Arrow(Ctx c, PageFrame f, Markup m)
     {
-        const double lw = 1.5, head = 10;
+        double lw = Lw(m, 1.5), head = Math.Max(10, lw * 4);
         var (s, e) = ArrowPoints(m);
         var us = f.ToUser(s.X, s.Y);
         var ue = f.ToUser(e.X, e.Y);
@@ -295,7 +297,7 @@ public sealed class PdfMarkupWriter : IPdfMarkupWriter
 
     private static PdfDictionary Rectangle(Ctx c, PageFrame f, Markup m)
     {
-        const double lw = 1.5;
+        double lw = Lw(m, 1.5);
         var inner = f.ToUser(m.Box);
         var rect = inner.Inflate(lw / 2);
         var d = Base(c, "/Square", "Rectangle", m, lw);
@@ -303,6 +305,47 @@ public sealed class PdfMarkupWriter : IPdfMarkupWriter
         d.Elements["/RD"] = Numbers(c.Doc, lw / 2, lw / 2, lw / 2, lw / 2);
         var ops = $"{Rgb(Color(m))} RG {F(lw)} w 1 j\n{F(inner.Left)} {F(inner.Bottom)} {F(inner.Width)} {F(inner.Height)} re S\n";
         d.Elements["/AP"] = Appearance(c.Doc, rect, ops);
+        return d;
+    }
+
+    /// <summary>The markup's line width, or the kind's default for 0 / bad values.</summary>
+    public static double Lw(Markup m, double fallback) => m.LineWidth is > 0 and <= 72 ? m.LineWidth : fallback;
+
+    // ---------------- Ink (pen) ----------------
+
+    /// <summary>Freehand pen: /Ink with one /InkList stroke (Bluebeam "Pen").</summary>
+    private static PdfDictionary Ink(Ctx c, PageFrame f, Markup m)
+    {
+        double lw = Lw(m, 1.5);
+        if (m.Vertices is not { Count: >= 2 } v) throw new ArgumentException("An ink markup needs at least two points.", nameof(m));
+        var pts = v.Select(p => f.ToUser(p.X, p.Y)).ToList();
+        var rect = UserRect.Bounds(pts).Inflate(lw + 1);
+        var d = Base(c, "/Ink", "Pen", m, lw);
+        d.Elements["/Rect"] = RectArray(c.Doc, rect);
+        var stroke = Numbers(c.Doc, pts.SelectMany(p => new[] { p.X, p.Y }).ToArray());
+        d.Elements["/InkList"] = new PdfArray(c.Doc, stroke);
+        var sb = new StringBuilder($"{Rgb(Color(m))} RG {F(lw)} w 1 j 1 J\n{F(pts[0].X)} {F(pts[0].Y)} m\n");
+        for (int i = 1; i < pts.Count; i++) sb.Append($"{F(pts[i].X)} {F(pts[i].Y)} l\n");
+        sb.Append("S\n");
+        d.Elements["/AP"] = Appearance(c.Doc, rect, sb.ToString());
+        return d;
+    }
+
+    // ---------------- Line ----------------
+
+    /// <summary>A plain line: /Line with no line endings. Geometry as <see cref="ArrowPoints"/>.</summary>
+    private static PdfDictionary Line(Ctx c, PageFrame f, Markup m)
+    {
+        double lw = Lw(m, 1.5);
+        var (s, e) = ArrowPoints(m);
+        var us = f.ToUser(s.X, s.Y);
+        var ue = f.ToUser(e.X, e.Y);
+        var rect = UserRect.Bounds([us, ue]).Inflate(lw + 1);
+        var d = Base(c, "/Line", "Line", m, lw);
+        d.Elements["/L"] = Numbers(c.Doc, us.X, us.Y, ue.X, ue.Y);
+        d.Elements["/LE"] = new PdfArray(c.Doc, new PdfName("/None"), new PdfName("/None"));
+        d.Elements["/Rect"] = RectArray(c.Doc, rect);
+        d.Elements["/AP"] = Appearance(c.Doc, rect, $"{Rgb(Color(m))} RG {F(lw)} w 1 j 1 J\n{F(us.X)} {F(us.Y)} m {F(ue.X)} {F(ue.Y)} l S\n");
         return d;
     }
 

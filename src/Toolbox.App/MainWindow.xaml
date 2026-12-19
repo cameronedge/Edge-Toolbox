@@ -95,6 +95,14 @@
                         ToolTip="Settings" AutomationProperties.Name="Settings">
                     <TextBlock Text="&#xE713;" Style="{StaticResource IconText}" FontSize="15" />
                 </Button>
+                <Button DockPanel.Dock="Right" Style="{StaticResource ChromeButton}" Command="{Binding Files.TogglePaneCommand}"
+                        ToolTip="Show or hide the project's linked and output files" AutomationProperties.Name="Project files" Margin="0,0,4,0"
+                        Visibility="{Binding Project, Converter={StaticResource VisibleWhen}}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE8B7;" Style="{StaticResource IconText}" FontSize="14" />
+                        <TextBlock Text="Files" Margin="6,0,0,0" FontSize="12" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
                 <Button DockPanel.Dock="Right" Style="{StaticResource ChromeButton}" Command="{Binding ToggleThemeCommand}"
                         AutomationProperties.Name="Switch theme" Margin="0,0,4,0">
                     <Button.ToolTip>
@@ -178,6 +186,13 @@
 
         <!-- ===== Main area ===== -->
         <Grid Grid.Row="2" Margin="12,12,12,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="420" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <!-- ===== Project files side pane (open project only) ===== -->
+            <v:ProjectFilesPane x:Name="FilesPane" Grid.Column="1" Width="360" Margin="8,0,0,0"
+                                DataContext="{Binding Files}" Visibility="{Binding ShowPane, Converter={StaticResource VisibleWhen}}" />
             <ContentControl Content="{Binding CurrentPage}" Focusable="False" />
             <StackPanel VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="640"
                         Visibility="{Binding CurrentPage, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}">
