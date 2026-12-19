@@ -236,13 +236,19 @@ public class ScheduleCropFixtureTests
 {
     private static readonly PdfService Pdf = new();
 
+    private static List<FinishSheetFinder.TextLine> LinesOn(Toolbox.Documents.IPdfDocument doc, int page) =>
+        FinishSheetFinder.Lines(doc.Words(page).Where(w => w.Text.Trim().Length > 0).ToList()).ToList();
+
+    private static bool IsSentence(string text) => text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 8;
+
     [WaccFact]
-    public void Wacc_finish_schedules_are_cropped_and_keep_their_marks()
+    public void Wacc_finish_schedules_are_cropped_and_keep_every_material_tag()
     {
         using var doc = Pdf.Open(FinishHardwarePackageTests.TakeoffPdf);
         var sheets = FinishSheetFinder.FindScheduleSheets(doc).Where(c => c.Use).ToList();
         Assert.NotEmpty(sheets);
         int before = 0, after = 0;
+        var leftOut = new List<string>();
         foreach (var s in sheets)
         {
             var full = ScheduleTiler.TableRegion(doc, s.PageIndex);
@@ -250,40 +256,104 @@ public class ScheduleCropFixtureTests
             before += ScheduleTiler.PixelSizes(doc, s.PageIndex, full).Count;
             after += ScheduleTiler.PixelSizes(doc, s.PageIndex, crop.Region).Count;
             Assert.True(crop.Cropped, crop.Reason);
-            // every schedule mark is inside the crop; a mark left out may only be named in a sentence of the general
-            // notes ("ALL WALLS TO BE PAINTED PT-01"), never in a schedule cell
-            var kept = Marks(FinishSheetFinder.TextIn(doc, s.PageIndex, crop.Region));
-            Assert.Equal(kept.Count, FinishHardwarePackageTool.MarksOn(doc, [s.PageIndex]));
-            var lines = FinishSheetFinder.Lines(doc.Words(s.PageIndex).Where(w => w.Text.Trim().Length > 0).ToList());
-            foreach (var m in Marks(FinishSheetFinder.TextIn(doc, s.PageIndex, full)).Except(kept))
-                Assert.All(lines.Where(l => Marks(l.Text).Contains(m)), l =>
-                    Assert.True(l.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 8, $"p{s.PageIndex + 1}: {m} left out: {l.Text}"));
+            Assert.Equal(Marks(FinishSheetFinder.TextIn(doc, s.PageIndex, crop.Region)).Count, FinishHardwarePackageTool.MarksOn(doc, [s.PageIndex]));
+            // 100%: every line of the sheet that carries a material tag is inside the crop. The only lines allowed
+            // outside are sentences of the general notes ("ALL WALLS TO BE PAINTED PT-01"), never a schedule cell.
+            foreach (var l in LinesOn(doc, s.PageIndex).Where(l => Marks(l.Text).Count > 0 && Inside(full, l.Box) && !Inside(crop.Region, l.Box)))
+            {
+                Assert.True(IsSentence(l.Text), $"p{s.PageIndex + 1} {doc.SheetNumber(s.PageIndex)}: tag line outside the crop: {l.Text}");
+                leftOut.Add($"{doc.SheetNumber(s.PageIndex)}: {string.Join(",", Marks(l.Text))}");
+            }
         }
-        Assert.True(after < before, $"{before} -> {after}");
+        // the two notes sentences found on A701 (DOC FF-1, PAINTED PT-01) and nothing else
+        Assert.Equal(["A701: FF-1", "A701: PT-01"], leftOut.Order().ToArray());
         Assert.True(after <= before * 0.8, $"{before} -> {after}");
     }
 
     [GoldenPdfFact]
-    public async Task Golden_door_and_set_schedules_are_cropped_and_keep_their_tags()
+    public async Task Golden_hardware_sets_are_all_inside_the_crop_of_the_sheet_they_live_on()
+    {
+        using var doc = Pdf.Open(GoldenPdfFactAttribute.ArchSet);
+        await doc.PrefetchAsync();
+        var r = SetCheck(doc, DoorSheetFinder.FindScheduleSheets(doc).Where(c => c.Use).Select(c => c.PageIndex));
+        Assert.Equal(3, r.Sets);          // HARDWARE SET #1-#3, all on A10.00
+        Assert.Equal(3 + 3 + 4 + 5 + 8, r.Lines); // headings, door types and every item line (#1: 4 items, #2: 5, #3: 8)
+        Assert.Equal(r.Lines, r.Inside);  // 100%
+        Assert.Equal(["A10.00"], r.Sheets);
+        Assert.Equal(2, r.TilesAfter);
+    }
+
+    [WaccFact]
+    public void Wacc_hardware_sets_if_any_are_all_inside_the_crop()
+    {
+        using var doc = Pdf.Open(FinishHardwarePackageTests.TakeoffPdf);
+        var r = SetCheck(doc, DoorSheetFinder.FindScheduleSheets(doc).Where(c => c.Use).Select(c => c.PageIndex));
+        Assert.Equal(r.Lines, r.Inside);
+    }
+
+    /// <summary>
+    /// Every "HARDWARE SET" / "HW SET" heading in the whole PDF must be on a sheet the tool sends to set extraction, and
+    /// each heading plus every item line of its box (the lines in its column below it) must be inside that sheet's crop.
+    /// </summary>
+    private static (int Sets, int Lines, int Inside, List<string> Sheets, int TilesBefore, int TilesAfter) SetCheck(
+        Toolbox.Documents.IPdfDocument doc, IEnumerable<int> used)
+    {
+        var heading = new System.Text.RegularExpressions.Regex(@"^(HARDWARE|HDW|HW)\.?\s+SET\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var sent = used.Where(p => DoorScheduleTool.SheetHolds(DoorScheduleTool.SheetText(doc, p)).Sets).ToHashSet();
+        int sets = 0, lines = 0, inside = 0, before = 0, after = 0;
+        var sheets = new List<string>();
+        for (int p = 0; p < doc.PageCount; p++)
+        {
+            var all = LinesOn(doc, p);
+            var heads = all.Where(l => heading.IsMatch(l.Text.Trim())).ToList();
+            if (heads.Count == 0) continue;
+            Assert.True(sent.Contains(p), $"p{p + 1} {doc.SheetNumber(p)} holds {heads.Count} hardware set(s) but is not sent to set extraction");
+            sheets.Add(doc.SheetNumber(p) ?? $"p{p + 1}");
+            var crop = ScheduleCrop.Find(doc, p, ScheduleArea.HardwareSets).Region;
+            before += ScheduleTiler.PixelSizes(doc, p, ScheduleTiler.TableRegion(doc, p)).Count;
+            after += ScheduleTiler.PixelSizes(doc, p, crop).Count;
+            foreach (var h in heads)
+            {
+                sets++;
+                // the set's box: lines starting in the heading's column, going down until a gap of 3 line heights
+                var box = new List<FinishSheetFinder.TextLine> { h };
+                double y = h.Box.Y + h.Box.H;
+                foreach (var l in all.Where(l => Math.Abs(l.Box.X - h.Box.X) < 4 && l.Box.Y > h.Box.Y).OrderBy(l => l.Box.Y))
+                {
+                    if (heading.IsMatch(l.Text.Trim()) || l.Box.Y - y > 3 * Math.Max(h.Height, 6)) break;
+                    box.Add(l);
+                    y = l.Box.Y + l.Box.H;
+                }
+                Assert.True(box.Count >= 3, $"set '{h.Text}' has no item lines");
+                foreach (var l in box)
+                {
+                    lines++;
+                    bool inCrop = l.Box.X >= crop.X && l.Box.Y >= crop.Y && l.Box.X + l.Box.W <= crop.X + crop.W && l.Box.Y + l.Box.H <= crop.Y + crop.H;
+                    Assert.True(inCrop, $"p{p + 1}: '{l.Text}' of '{h.Text}' is outside the hardware set crop");
+                    inside++;
+                }
+            }
+        }
+        return (sets, lines, inside, sheets, before, after);
+    }
+
+    [GoldenPdfFact]
+    public async Task Golden_door_schedule_is_cropped_and_keeps_every_door_tag()
     {
         using var doc = Pdf.Open(GoldenPdfFactAttribute.ArchSet);
         await doc.PrefetchAsync();
         var page = DoorSheetFinder.FindScheduleSheets(doc).First(c => c.Use).PageIndex;
         var full = ScheduleTiler.TableRegion(doc, page);
         int before = ScheduleTiler.PixelSizes(doc, page, full).Count;
-
         var doors = ScheduleCrop.Find(doc, page, ScheduleArea.Doors);
-        var sets = ScheduleCrop.Find(doc, page, ScheduleArea.HardwareSets);
         Assert.True(doors.Cropped, doors.Reason);
-        Assert.True(sets.Cropped, sets.Reason);
         Assert.True(ScheduleTiler.PixelSizes(doc, page, doors.Region).Count < before);
-        Assert.True(ScheduleTiler.PixelSizes(doc, page, sets.Region).Count < before / 4);
 
-        // the door tags the sheet holds are all inside the door crop
-        var tags = doc.Words(page).Where(w => DoorSheetFinder.TagLikeWords(doc, [page]).Contains(w.Text.Trim())).ToList();
+        var tagSet = DoorSheetFinder.TagLikeWords(doc, [page]);
+        var tags = doc.Words(page).Where(w => tagSet.Contains(w.Text.Trim()) && Inside(full, w.Box)).ToList();
         Assert.NotEmpty(tags);
-        int inside = tags.Count(w => Inside(doors.Region, w.Box));
-        Assert.True(inside >= tags.Count * 0.95, $"{inside} of {tags.Count} tags inside the crop");
+        var outside = tags.Where(w => !Inside(doors.Region, w.Box)).Select(w => w.Text).ToList();
+        Assert.True(outside.Count == 0, $"{outside.Count} of {tags.Count} door tags outside the crop: {string.Join(", ", outside.Take(20))}");
     }
 
     [Fact]
