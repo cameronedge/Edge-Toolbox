@@ -88,6 +88,18 @@ internal sealed class SheetXml
         }
     }
 
+    /// <summary>
+    /// A typed number (no formula); null for anything else. Guarded as kind "number": sheets only allow it for
+    /// columns that are not pricing (the builder's Adj Eng Hours).
+    /// </summary>
+    public double? Number(int row, string col)
+    {
+        Guard(row, col, "number");
+        var c = Cell(row, col);
+        if (c is null || c.Element(FName) is not null || (string?)c.Attribute("t") is not (null or "n")) return null;
+        return double.TryParse(c.Element(VName)?.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : null;
+    }
+
     /// <summary>The formula text (without '='), expanding a shared formula child from its master; null when none.</summary>
     public string? Formula(int row, string col)
     {

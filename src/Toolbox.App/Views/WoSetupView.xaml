@@ -177,6 +177,17 @@
                             </Button>
                             <Button Style="{StaticResource ToolbarButton}" Content="One WO per section" Command="{Binding QuickFillCommand}"
                                     ToolTip="Each section or room heading becomes a WO for its lines that have none" />
+                            <Button Style="{StaticResource ToolbarButton}" Command="{Binding EstimateHoursCommand}"
+                                    Visibility="{Binding CanEstimate, Converter={StaticResource BoolToVis}}"
+                                    ToolTip="Claude estimates drafting hours for the WOs that have none, from their scope lines only. Edit or clear any before writing.">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE916;" Style="{StaticResource IconText}" FontSize="12" Margin="0,0,6,0" />
+                                    <TextBlock Text="Estimate hours" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource ToolbarButton}" Content="Clear estimates" Command="{Binding ClearEstimatesCommand}"
+                                    Visibility="{Binding CanEstimate, Converter={StaticResource BoolToVis}}"
+                                    ToolTip="Clears the estimated hours you have not edited" />
                             <CheckBox Content="Number heading rows" IsChecked="{Binding NumberHeadings}" Margin="8,4,0,0"
                                       ToolTip="Writes the WO on a heading row too when every line under it has that WO" />
                         </WrapPanel>
@@ -239,6 +250,20 @@
                                 <DataGridTextColumn Header="Number" Binding="{Binding Number, UpdateSourceTrigger=LostFocus}" Width="70" />
                                 <DataGridTextColumn Header="Description" Binding="{Binding Description, UpdateSourceTrigger=LostFocus}" Width="*" />
                                 <DataGridComboBoxColumn x:Name="TypeColumn" Header="Type" SelectedItemBinding="{Binding Type}" Width="100" />
+                                <DataGridTextColumn Header="Adj Eng Hours" Width="70"
+                                                    Binding="{Binding AdjHours, UpdateSourceTrigger=LostFocus, TargetNullValue='', StringFormat=0.#}">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="HorizontalAlignment" Value="Right" />
+                                            <Setter Property="ToolTip" Value="{Binding HoursTip}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsEstimate}" Value="True">
+                                                    <Setter Property="FontStyle" Value="Italic" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
                                 <DataGridTextColumn Header="Lines" Binding="{Binding LineCount}" IsReadOnly="True" Width="46" />
                                 <DataGridTextColumn Header="Check" Binding="{Binding Problem}" IsReadOnly="True" Width="110">
                                     <DataGridTextColumn.ElementStyle>
@@ -253,7 +278,7 @@
                     </DockPanel>
                 </Border>
                 <TextBlock Grid.Row="2" Style="{StaticResource Caption}" Margin="2,6,0,0" TextWrapping="Wrap"
-                           Text="Adj Eng Hours is left blank on new builder rows for the engineer; rows that already have hours keep them." />
+                           Text="Adj Eng Hours: estimated hours show in italics until you edit them. Blank hours stay blank in the builder; hours already in the builder are kept unless you change them." />
             </Grid>
         </Grid>
     </DockPanel>
