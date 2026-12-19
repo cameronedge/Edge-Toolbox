@@ -13,8 +13,12 @@ public class PromptRegistryTests
     public void Embedded_prompts_load_with_metadata()
     {
         var reg = PromptRegistry.Default;
-        var ex = reg.Get("materials.extract-finish-schedule");
+        // unscoped reads stay pinned to v2; v3 (the allow-list version) keeps its tier, effort and schema
+        var ex = reg.Get("materials.extract-finish-schedule", MaterialsPrompts.ExtractVersion);
         Assert.Equal("2", ex.Version);
+        var scoped = reg.Get("materials.extract-finish-schedule");
+        Assert.Equal(MaterialsPrompts.ScopedExtractVersion, scoped.Version);
+        Assert.Equal((ex.Tier, ex.Effort, ex.MaxTokens, ex.CacheParts, ex.JsonSchema), (scoped.Tier, scoped.Effort, scoped.MaxTokens, scoped.CacheParts, scoped.JsonSchema));
         Assert.Equal("deep", ex.Tier);
         Assert.False(ex.CacheParts);
         Assert.Equal("low", ex.Effort);

@@ -7,6 +7,7 @@ using Toolbox.Documents.Excel;
 using Toolbox.Tools.CutSheets;
 using Toolbox.Tools.Narrative;
 using Toolbox.Tools.Prompts;
+using Toolbox.Tools.Scope;
 
 namespace Toolbox.Tools.Materials;
 
@@ -87,6 +88,7 @@ public sealed partial class FinishHardwarePackageTool(
         }
 
         List<PackageRow> proposed;
+        var outOfScope = new List<OutOfScopeEntry>();
         if (revise)
         {
             proposed = existing!;
@@ -95,7 +97,7 @@ public sealed partial class FinishHardwarePackageTool(
         }
         else
         {
-            var built = await BuildListAsync(ctx, rules, notes, ct);
+            var built = await BuildListAsync(ctx, rules, notes, outOfScope, ct);
             if (built is null) return Stop(ctx, "Stopped at the sheet check; nothing was written.");
             proposed = built;
         }
@@ -120,6 +122,10 @@ public sealed partial class FinishHardwarePackageTool(
         var temp = Path.Combine(ctx.WorkFolder, $"materials-{Guid.NewGuid():N}.xlsx");
         using (var template = MaterialsPrompts.OpenTemplate())
             new MaterialsWorkbookWriter().Write(template, MaterialsReview.ToList(approved), rules, temp);
+        ScopeNoteSheet.Append(temp, OutOfScope.Rows(outOfScope));
+        if (outOfScope.Count > 0)
+            notes.Add($"Scoped run: {outOfScope.Count(e => e.Group == OutOfScope.NotInScopeGroup)} tag(s) on the schedule outside Edge's scope and " +
+                      $"{outOfScope.Count(e => e.Group == OutOfScope.NotFoundGroup)} in-scope tag(s) not found are listed on the \"Out of scope\" sheet.");
         ctx.Writer.EnsureFolder(Path.GetDirectoryName(workbookPath)!);
         var wbResult = await ctx.Writer.CommitAsync(temp, workbookPath, ct);
         ctx.Log.Output(wbResult);
@@ -196,7 +202,8 @@ public sealed partial class FinishHardwarePackageTool(
     // Stages 1-5
     // =====================================================================================================
 
-    private async Task<List<PackageRow>?> BuildListAsync(ToolRunContext ctx, HouseRules rules, List<string> notes, CancellationToken ct)
+    private async Task<List<PackageRow>?> BuildListAsync(ToolRunContext ctx, HouseRules rules, List<string> notes, List<OutOfScopeEntry> outOfScope,
+        CancellationToken ct)
     {
         if (!ctx.Inputs.TryGetValue(InputPdf, out var pdfPath) || !File.Exists(pdfPath))
             throw new FileNotFoundException("Choose the arch set or millwork takeoff PDF.", pdfPath);
@@ -235,7 +242,18 @@ public sealed partial class FinishHardwarePackageTool(
         // ---- 2. scope ----
         ct.ThrowIfCancellationRequested();
         var state = new RunState();
-        var scope = await ReadScopeAsync(ctx, doc, chosen, state, notes, ct);
+        // scoped: the confirmed scope.json decides; the takeoff is read only for the tags it leaves open
+        var confirmed = ScopeOptions.Confirmed(ctx.Project, ctx.Options, ScopeDomain.Finish);
+        ScopeDecisions scope;
+        ProjectScope? usedScope = null;
+        ScheduleInventory? inventory = null;
+        if (confirmed is not null)
+        {
+            inventory = ScheduleInventory.ForFinish(doc, chosen.Select(c => c.Page));
+            (scope, usedScope) = await ReadScopedAsync(ctx, doc, chosen, confirmed, inventory, ct);
+        }
+        else scope = await ReadScopeAsync(ctx, doc, chosen, state, notes, ct);
+        var allow = usedScope?.InScope(ScopeKind.Tag) is { Count: > 0 } al ? al : null;
 
         // ---- 3. extract ----
         var allRows = new List<FinishScheduleRow>();
@@ -244,10 +262,22 @@ public sealed partial class FinishHardwarePackageTool(
         {
             ct.ThrowIfCancellationRequested();
             var (page, name) = chosen[i];
+            var area = ScheduleTiler.AreaFor(doc, page, ScheduleArea.Finish);
+            var areas = new ScopedAreas([area], false, "", []);
+            IReadOnlyCollection<string>? allowHere = null;
+            if (allow is not null)
+            {
+                allowHere = ScopeBuilder.AllowOnSheet(allow, inventory!.Tags, name);
+                areas = allowHere.Count == 0 ? new ScopedAreas([], false, "no in-scope tags on this sheet", [])
+                    : ScheduleRows.Bands(doc, page, area, ScheduleRows.IsMark, allowHere);
+                ctx.Log.Gate($"finish {name}", areas.Regions.Count == 0 ? "no in-scope tags on this sheet; not read"
+                    : (areas.Scoped ? "row bands: " : "whole schedule: ") + areas.Reason + $"; {allowHere.Count} allowed");
+                if (areas.Regions.Count == 0) continue;
+            }
             ctx.Host.Progress($"Reading the {name} schedule at high resolution ({i + 1} of {chosen.Count})...", 0.15 + 0.25 * i / chosen.Count);
             ctx.Progress.Report($"Reading the {name} finish schedule", i, chosen.Count);
-            var tiles = await ScheduleTiler.RenderTilesAsync(doc, page, name, ScheduleTiler.AreaFor(doc, page, ScheduleArea.Finish), ct);
-            var res = await AskAsync(ctx, MaterialsPrompts.ExtractFinishSchedule(tiles, name, _prompts), ct);
+            var tiles = await ScheduleTiler.RenderAreasAsync(doc, page, name, areas.Regions, areas.Scoped, ct);
+            var res = await AskAsync(ctx, MaterialsPrompts.ExtractFinishSchedule(tiles, name, _prompts, allow: allowHere), ct);
             var ex = MaterialsPrompts.ParseExtraction(res.Json);
             allRows.AddRange(ex.Rows);
             reviewerNotes.AddRange(ex.ReviewerNotes.Select(n => $"{name}: {n}"));
@@ -258,6 +288,17 @@ public sealed partial class FinishHardwarePackageTool(
             .GroupBy(r => r.Mark.Trim().ToUpperInvariant())
             .Select(g => g.OrderByDescending(r => r.Confidence).First() with { Mark = g.Key })
             .ToList();
+        if (usedScope is not null && allow is not null)
+        {
+            // safety net: tags outside the scope are listed on the "Out of scope" sheet, in-scope tags not found flagged
+            outOfScope.AddRange(OutOfScope.From(ScopeBuilder.Against(ScopeDomain.Finish, usedScope, inventory!)));
+            foreach (var r in merged.Where(r => !allow.Contains(r.Mark)).ToList())
+            {
+                merged.Remove(r);
+                if (!inventory!.Tags.ContainsKey(r.Mark))
+                    outOfScope.Add(new OutOfScopeEntry(OutOfScope.NotInScopeGroup, "Tag", r.Mark, "", "read from the schedule, not in Edge's scope"));
+            }
+        }
         ctx.Progress.Report("Read the finish schedules", chosen.Count, chosen.Count);
         ctx.Host.Progress($"Read {merged.Count} schedule marks.", 0.4);
 
@@ -320,10 +361,10 @@ public sealed partial class FinishHardwarePackageTool(
         return withTypicals;
     }
 
-    private async Task<ScopeDecisions> ReadScopeAsync(ToolRunContext ctx, IPdfDocument doc, IReadOnlyList<(int Page, string Name)> chosen,
-        RunState state, List<string> notes, CancellationToken ct)
+    /// <summary>The takeoff summary pages and TAKEOFF KEY crops (low resolution) with their vector text.</summary>
+    private static async Task<(List<(byte[] Png, string Label)> Images, string Text)> TakeoffImagesAsync(IPdfDocument doc,
+        IReadOnlyList<(int Page, string Name)> chosen, CancellationToken ct)
     {
-        state.NarrativeTags = await ReadNarrativeTagsAsync(ctx, ct);
         var images = new List<(byte[] Png, string Label)>();
         var text = new System.Text.StringBuilder();
         foreach (var p in FinishSheetFinder.FindTakeoffSummaryPages(doc))
@@ -338,6 +379,66 @@ public sealed partial class FinishHardwarePackageTool(
             images.Add((await doc.RenderPngAsync(page, 900, key, ct), $"sheet {name} EDGE TAKEOFF KEY"));
             text.AppendLine($"--- sheet {name} TAKEOFF KEY ---").AppendLine(FinishSheetFinder.TextIn(doc, page, key));
         }
+        return (images, text.ToString());
+    }
+
+    /// <summary>
+    /// Scope for a scoped run: the confirmed scope's decisions. The takeoff (materials.read-takeoff-scope, standard tier,
+    /// low-resolution images) is read only when the schedule shows tags the confirmed scope doesn't decide, and its
+    /// answer is used for those tags only.
+    /// </summary>
+    private async Task<(ScopeDecisions, ProjectScope)> ReadScopedAsync(ToolRunContext ctx, IPdfDocument doc, IReadOnlyList<(int Page, string Name)> chosen,
+        ProjectScope confirmed, ScheduleInventory inventory, CancellationToken ct)
+    {
+        var merged = confirmed.Clone();
+        var open = inventory.Tags.Keys.Where(t => merged.Find(ScopeKind.Tag, t) is null).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        ScopeDecisions Decisions()
+        {
+            var dd = ScopeBuilder.ToDecisions(merged);
+            dd.VeSubstitutions.AddRange(merged.VeSubstitutions);
+            return dd;
+        }
+        if (open.Count == 0 && merged.TakeoffRead is not null)
+        {
+            ctx.Log.Gate("scope", $"confirmed scope covers all {inventory.Tags.Count} tags on the schedule and holds the takeoff; the takeoff was not read again");
+            return (Decisions(), merged);
+        }
+        var (images, text) = await TakeoffImagesAsync(doc, chosen, ct);
+        if (images.Count == 0)
+        {
+            if (open.Count > 0)
+                ctx.Log.Gate("scope", $"{open.Count} tag(s) not in the confirmed scope and no takeoff in the PDF; they are listed as out of scope");
+            return (Decisions(), merged);
+        }
+        // read once per scope: the tags the scope leaves open get the takeoff's decision; the VE substitutions are kept
+        ctx.Host.Progress($"Reading the takeoff scope ({open.Count} tag(s) the confirmed scope leaves open)...", 0.1);
+        ctx.Progress.Working("Claude is reading the takeoff scope");
+        var res = ScopePrompts.Parse((await AskAsync(ctx, ScopePrompts.ReadTakeoffScope(images, text, _prompts), ct)).Json);
+        foreach (var n in res.Notes) ctx.Log.Warning("scope note: " + n);
+        var d = res.ToDecisions();
+        var forOpen = new ScopeDecisions();
+        foreach (var (mark, s) in d.Status.Where(kv => open.Contains(kv.Key))) forOpen.Status[mark] = s;
+        ScopeBuilder.AddTakeoff(merged, forOpen);
+        merged.VeSubstitutions = d.VeSubstitutions.ToList();
+        merged.TakeoffRead = DateTime.Now;
+        ctx.Log.Gate("scope", $"takeoff read for {open.Count} open tag(s): {forOpen.Status.Count(s => s.Value == ScopeStatus.InScope)} in scope");
+        try
+        {
+            var saved = await ScopeStore.SaveAsync(ctx.Project, ctx.Writer, merged, ct);
+            ctx.Log.Output(saved);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or SafeWriteException)
+        {
+            ctx.Log.Warning("scope: the takeoff's decisions could not be saved to scope.json (" + e.Message + ")");
+        }
+        return (Decisions(), merged);
+    }
+
+    private async Task<ScopeDecisions> ReadScopeAsync(ToolRunContext ctx, IPdfDocument doc, IReadOnlyList<(int Page, string Name)> chosen,
+        RunState state, List<string> notes, CancellationToken ct)
+    {
+        state.NarrativeTags = await ReadNarrativeTagsAsync(ctx, ct);
+        var (images, text) = await TakeoffImagesAsync(doc, chosen, ct);
 
         if (images.Count == 0)
         {

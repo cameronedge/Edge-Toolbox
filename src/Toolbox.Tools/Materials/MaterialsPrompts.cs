@@ -82,16 +82,23 @@ public static class MaterialsPrompts
     };
 
     /// <summary>Tiles of ONE finish schedule sheet, in reading order, each labelled with its position.</summary>
+    /// <summary>
+    /// Pinned versions: v2 for an unscoped read (unchanged), v3 when the run is scoped to an allow-list of tags (same tier,
+    /// effort and schema).
+    /// </summary>
+    public const string ExtractVersion = "2", ScopedExtractVersion = "3";
+
     public static ClaudeRequest ExtractFinishSchedule(IReadOnlyList<(byte[] Png, string Label)> tiles, string? sheetHint = null,
-        PromptRegistry? registry = null, string? version = null)
+        PromptRegistry? registry = null, string? version = null, IReadOnlyCollection<string>? allow = null)
     {
         if (tiles.Count == 0) throw new ArgumentException("At least one tile is required.", nameof(tiles));
-        var p = (registry ?? PromptRegistry.Default).Get(ExtractId, version);
+        var p = (registry ?? PromptRegistry.Default).Get(ExtractId, version ?? (allow is null ? ExtractVersion : ScopedExtractVersion));
         var parts = new List<ClaudePart>();
         parts.AddRange(tiles.Select(t => (ClaudePart)new ImagePart(t.Png, t.Label)));
         parts.Add(new TextPart(
             $"These {tiles.Count} tiles cover the finish schedule table{(sheetHint != null ? $" on sheet {sheetHint}" : "")}. " +
-            "Return every schedule entry as a row."));
+            (allow is null ? "Return every schedule entry as a row."
+                : "Return a row for each allowed mark.\n\n" + DoorSchedule.DoorPrompts.AllowList(allow, "tags"))));
         return p.ToRequest(parts);
     }
 

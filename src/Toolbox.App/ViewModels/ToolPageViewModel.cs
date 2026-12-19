@@ -7,6 +7,7 @@ using Toolbox.App.Services;
 using Toolbox.Claude;
 using Toolbox.Core;
 using Toolbox.Tools;
+using Toolbox.Tools.Scope;
 
 namespace Toolbox.App.ViewModels;
 
@@ -26,10 +27,15 @@ public sealed partial class ToolPageViewModel : ObservableObject
     {
         Tool = tool;
         _shell = shell;
+        if (tool is IScopeAware sa)
+        {
+            Scope = new ScopePanelViewModel(sa.ScopeDomain, shell.Writer);
+            Scope.ScopeChanged += (_, _) => RefreshEstimate();
+        }
         foreach (var spec in tool.Info.Inputs)
         {
             var row = new InputRowViewModel(spec, shell.Dialogs, shell.Diagnostics);
-            row.Changed += (_, _) => RefreshCanRun();
+            row.Changed += (_, _) => { RefreshCanRun(); RefreshScope(); };
             Inputs.Add(row);
         }
         if (Info.NeedsFullAutoCad && !shell.Diagnostics.IsFullAutoCadAvailable(out _))
@@ -97,7 +103,49 @@ public sealed partial class ToolPageViewModel : ObservableObject
         Project = project;
         await Task.WhenAll(Inputs.Select(i => i.LocateAsync(project)));
         RefreshCanRun();
+        RefreshScope();
     }
+
+    // ------------------------------------------------------------------ scope check (local, before Run)
+
+    /// <summary>The Scope panel, for tools whose run can be cut to Edge's scope (null otherwise).</summary>
+    public ScopePanelViewModel? Scope { get; }
+    public bool HasScope => Scope is not null;
+
+    private int _scopeVersion;
+    private Task _scopeTask = Task.CompletedTask;
+
+    /// <summary>Re-proposes the scope in the background (inputs or project changed). Never calls Claude.</summary>
+    private void RefreshScope()
+    {
+        if (Scope is null || Tool is not IScopeAware sa) return;
+        int version = ++_scopeVersion;
+        Scope.Project = Project;
+        if (RunBlockedReason is not null) { Scope.Clear(); _scopeTask = Task.CompletedTask; return; }
+        var ctx = new CostEstimateContext { Project = Project, Inputs = Inputs.Where(i => i.HasPath).ToDictionary(i => i.Spec.Key, i => i.Path!) };
+        Scope.SetBusy(true);
+        _scopeTask = ComputeAsync();
+
+        async Task ComputeAsync()
+        {
+            ScopeProposal? p;
+            try { p = await Task.Run(() => sa.ProposeScopeAsync(ctx)).ConfigureAwait(false); }
+            catch (Exception) { p = null; }
+            UiPost.Post(() => { if (version == _scopeVersion) Scope.Show(p); });
+        }
+    }
+
+    [RelayCommand]
+    private void RecheckScope() => RefreshScope();
+
+    /// <summary>Waits for the scope proposal being computed (tests).</summary>
+    internal async Task ScopeReadyAsync()
+    {
+        try { await _scopeTask.ConfigureAwait(true); } catch (Exception) { /* no proposal */ }
+    }
+
+    /// <summary>The scope options for the run and the estimate ("use the saved scope").</summary>
+    private IReadOnlyDictionary<string, string> ScopeOptionsNow => Scope?.Options ?? new Dictionary<string, string>();
 
     private void RefreshCanRun()
     {
@@ -144,21 +192,32 @@ public sealed partial class ToolPageViewModel : ObservableObject
             _estimateTask = Task.CompletedTask;
             return;
         }
+        var options = ScopeOptionsNow;
         var ctx = new CostEstimateContext
         {
             Project = Project,
             Inputs = Inputs.Where(i => i.HasPath).ToDictionary(i => i.Spec.Key, i => i.Path!),
+            Options = options,
         };
         _estimateTask = ComputeAsync();
 
         async Task ComputeAsync()
         {
-            CostEstimate? est;
-            try { est = await Task.Run(() => ToolCostEstimates.EstimateAsync(Tool, ctx)).ConfigureAwait(false); }
+            CostEstimate? est, full = null;
+            try
+            {
+                est = await Task.Run(() => ToolCostEstimates.EstimateAsync(Tool, ctx)).ConfigureAwait(false);
+                // a scoped estimate is shown beside the whole-schedule one, so the saving is visible
+                if (est?.Scoped == true)
+                    full = await Task.Run(() => ToolCostEstimates.EstimateAsync(Tool, new CostEstimateContext { Project = ctx.Project, Inputs = ctx.Inputs })).ConfigureAwait(false);
+            }
             catch (Exception) { est = null; }
-            UiPost.Post(() => { if (version == _estimateVersion) ShowEstimate(est); });
+            UiPost.Post(() => { if (version == _estimateVersion) ShowEstimate(est, full); });
         }
     }
+
+    /// <summary>"Whole schedule: about $X–$Y" beside a scoped estimate (empty otherwise).</summary>
+    [ObservableProperty] public partial string? EstimateFullText { get; private set; }
 
     /// <summary>Waits for the estimate being computed (Run asks with the estimate for the current inputs).</summary>
     internal async Task EstimateReadyAsync()
@@ -166,10 +225,11 @@ public sealed partial class ToolPageViewModel : ObservableObject
         try { await _estimateTask.ConfigureAwait(true); } catch (Exception) { /* no estimate */ }
     }
 
-    private void ShowEstimate(CostEstimate? est)
+    private void ShowEstimate(CostEstimate? est, CostEstimate? full = null)
     {
         Estimate = est;
         EstimateText = est?.Summary ?? "";
+        EstimateFullText = full is null ? null : "Whole schedule: about " + CostEstimate.Range(full.LowUsd, full.HighUsd);
         EstimateTooltip = est?.Breakdown;
         EstimateNote = est?.DominantText;
     }
@@ -230,6 +290,7 @@ public sealed partial class ToolPageViewModel : ObservableObject
                 Log = scope,
                 Writer = _shell.Writer,
                 WorkFolder = _shell.Workspace.NewRunFolder(Info.Id),
+                Options = ScopeOptionsNow,
                 Progress = new PageStepProgress(UiPost.Post, () => RunProgress),
             };
             AppendLog($"Started {Info.Title} on {Project.Name}.");
