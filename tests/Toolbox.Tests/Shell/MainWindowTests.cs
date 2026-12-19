@@ -55,7 +55,7 @@ public class MainWindowTests
             var eng = Assert.Single(vm.Departments, d => d.Department == Department.Engineering);
             Assert.Equal(eng, vm.SelectedDepartment);
 #if DEBUG
-            Assert.Equal(6, eng.Groups.Sum(g => g.Tools.Count)); // 5 beta-1 tools + Demo
+            Assert.Equal(7, eng.Groups.Sum(g => g.Tools.Count)); // 5 beta-1 tools + WO Setup + Demo
 #else
             Assert.Equal(5, eng.Groups.Sum(g => g.Tools.Count));
 #endif

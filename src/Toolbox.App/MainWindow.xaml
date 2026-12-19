@@ -24,6 +24,9 @@
             <DataTemplate DataType="{x:Type vm:ReviewViewModel}">
                 <v:ReviewView />
             </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:WoSetupViewModel}">
+                <v:WoSetupView />
+            </DataTemplate>
             <Style x:Key="StatusText" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="12" />
                 <Setter Property="VerticalAlignment" Value="Center" />
@@ -82,7 +85,7 @@
                             ToolTip="Pick a project folder" AutomationProperties.Name="Browse for project">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE838;" Style="{StaticResource IconText}" FontSize="14" Margin="0,0,6,0" />
-                            <TextBlock Text="Browse…" VerticalAlignment="Center" />
+                            <TextBlock Text="Browseâ€¦" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -345,7 +348,7 @@
                                                         <StackPanel>
                                                             <TextBlock Text="{Binding Tool}" Foreground="{DynamicResource Tb.TextBrush}" TextTrimming="CharacterEllipsis" />
                                                             <TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
-                                                                <Run Text="{Binding Project, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding When, Mode=OneWay}" />
+                                                                <Run Text="{Binding Project, Mode=OneWay}" /><Run Text=" Â· " /><Run Text="{Binding When, Mode=OneWay}" />
                                                             </TextBlock>
                                                         </StackPanel>
                                                         <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -376,5 +379,9 @@
         <ContentControl Grid.Row="0" Grid.RowSpan="4" Focusable="False"
                         Content="{Binding Review.Current}"
                         Visibility="{Binding Review.Current, Converter={StaticResource VisibleWhen}}" />
+        <!-- ===== WO Setup assignment panel (full window) ===== -->
+        <ContentControl Grid.Row="0" Grid.RowSpan="4" Focusable="False"
+                        Content="{Binding Review.WoSetup}"
+                        Visibility="{Binding Review.WoSetup, Converter={StaticResource VisibleWhen}}" />
     </Grid>
 </Window>
