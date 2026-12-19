@@ -81,6 +81,7 @@ public sealed class RunScope : IRunScope
     private readonly Stopwatch _sw = Stopwatch.StartNew();
     private long _inTokens, _outTokens;
     private decimal _cost;
+    private decimal? _estLow, _estHigh;
     private int _outputs, _archived, _warnings;
     private bool _ended;
 
@@ -130,6 +131,12 @@ public sealed class RunScope : IRunScope
         });
     }
 
+    public void Estimate(decimal lowUsd, decimal highUsd)
+    {
+        _estLow = lowUsd; _estHigh = highUsd;
+        Write("estimate", new JsonObject { ["lowUsd"] = lowUsd, ["highUsd"] = highUsd });
+    }
+
     public void Complete() => End("complete", null);
 
     public void Fail(Exception ex) =>
@@ -156,12 +163,14 @@ public sealed class RunScope : IRunScope
             ["inputTokens"] = _inTokens,
             ["outputTokens"] = _outTokens,
             ["costUsd"] = _cost,
+            ["estimateLowUsd"] = _estLow,
+            ["estimateHighUsd"] = _estHigh,
         });
         _admin?.Record($"run.{evt}", _project,
             $"{_tool} {RunId} {secs}s ${_cost:0.00}" + (error is null ? "" : $" ({error})"));
         if (_ledger is not null && (_cost > 0 || _inTokens > 0 || _outTokens > 0))
         {
-            try { _ledger.Record(new UsageEntry(_started, _tool, _project, _inTokens, _outTokens, _cost, evt, RunId)); }
+            try { _ledger.Record(new UsageEntry(_started, _tool, _project, _inTokens, _outTokens, _cost, evt, RunId, _estLow, _estHigh)); }
             catch (Exception e) { Debug.WriteLine($"Toolbox usage ledger failed: {e.Message}"); }
         }
     }

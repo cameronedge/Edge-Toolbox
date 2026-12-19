@@ -115,12 +115,33 @@ public sealed partial class WoSetupViewModel : ObservableObject
     public bool HasWoType => _session.HasWoType;
     public bool CanSuggest => _session.Suggest is not null;
     public bool CanEstimate => _session.Estimate is not null;
+
+    private const string SuggestHelp = "Claude proposes WOs for the lines that have none. Descriptions, areas, scope codes and drawing refs only; no pricing.";
+    private const string EstimateHelp = "Claude estimates drafting hours for the WOs that have none, from their scope lines only. Edit or clear any before writing.";
+    /// <summary>The Suggest button's tooltip, with its estimated Claude cost for the lines that still need a WO.</summary>
+    [ObservableProperty] public partial string SuggestTip { get; private set; } = SuggestHelp;
+    /// <summary>The Estimate hours button's tooltip, with its estimated Claude cost for the WOs without hours.</summary>
+    [ObservableProperty] public partial string EstimateTip { get; private set; } = EstimateHelp;
+
+    private void UpdateCostTips(IReadOnlyDictionary<int, string> a)
+    {
+        SuggestTip = WithCost(SuggestHelp, () => _session.SuggestCost?.Invoke(Style, Specs, a));
+        EstimateTip = WithCost(EstimateHelp, () => _session.EstimateCost?.Invoke(
+            WorkOrders.Where(w => w.Number.Trim().Length > 0 && (w.AdjHours is null || w.IsEstimate)).Select(w => w.ToSpec()).ToList(), a));
+    }
+
+    private static string WithCost(string help, Func<Toolbox.Claude.CostEstimate?> cost)
+    {
+        try { return cost() is { IsEmpty: false } e ? help + "\n" + e.Summary + "\n" + e.Breakdown : help; }
+        catch (Exception) { return help; }
+    }
     public IReadOnlyList<WoGroupingStyle> Styles { get; } = [WoGroupingStyle.ByRoom, WoGroupingStyle.ByElement];
     public IReadOnlyList<string> Prefixes { get; } = ["A", "U", "F"];
     public Task<WoAssignment?> Result => _tcs.Task;
 
     [ObservableProperty] public partial WoItem? SelectedWo { get; set; }
     [ObservableProperty] public partial WoGroupingStyle Style { get; set; }
+    partial void OnStyleChanged(WoGroupingStyle value) => UpdateCostTips(Assignments());
     [ObservableProperty] public partial bool NumberHeadings { get; set; }
     [ObservableProperty] public partial string LevelsText { get; set; } = "";
     [ObservableProperty] public partial string NewPrefix { get; set; } = "A";
@@ -144,6 +165,7 @@ public sealed partial class WoSetupViewModel : ObservableObject
         var a = Assignments();
         var check = _session.Validate(Specs, a);
         UnassignedCount = check.Unassigned.Count;
+        UpdateCostTips(a);
         foreach (var w in WorkOrders)
         {
             var no = w.Number.Trim();

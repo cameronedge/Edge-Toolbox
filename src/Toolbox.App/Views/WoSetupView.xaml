@@ -169,7 +169,7 @@
                         <WrapPanel>
                             <Button Style="{StaticResource ToolbarButton}" Command="{Binding SuggestCommand}"
                                     Visibility="{Binding CanSuggest, Converter={StaticResource BoolToVis}}"
-                                    ToolTip="Claude proposes WOs for the lines that have none. Descriptions, areas, scope codes and drawing refs only; no pricing.">
+                                    ToolTip="{Binding SuggestTip}">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE945;" Style="{StaticResource IconText}" FontSize="12" Margin="0,0,6,0" />
                                     <TextBlock Text="Suggest" VerticalAlignment="Center" />
@@ -179,7 +179,7 @@
                                     ToolTip="Each section or room heading becomes a WO for its lines that have none" />
                             <Button Style="{StaticResource ToolbarButton}" Command="{Binding EstimateHoursCommand}"
                                     Visibility="{Binding CanEstimate, Converter={StaticResource BoolToVis}}"
-                                    ToolTip="Claude estimates drafting hours for the WOs that have none, from their scope lines only. Edit or clear any before writing.">
+                                    ToolTip="{Binding EstimateTip}">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE916;" Style="{StaticResource IconText}" FontSize="12" Margin="0,0,6,0" />
                                     <TextBlock Text="Estimate hours" VerticalAlignment="Center" />

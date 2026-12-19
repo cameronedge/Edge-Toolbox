@@ -231,6 +231,39 @@ public static class NarrativeLoader
         return d;
     }
 
+    /// <summary>
+    /// The cost of the title-only column mapping fallback for this narrative, or null when it won't be asked (the
+    /// standard layout, every column placed by title, or a mapping already saved for these titles). Local only.
+    /// </summary>
+    public static CostStep? EstimateMapping(IExcelService excel, string path, IProjectContext? project, IClaudeClient? claude,
+        PromptRegistry? prompts = null)
+    {
+        if (claude is null || string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
+        var ext = Path.GetExtension(path);
+        if (!ext.Equals(".xlsx", StringComparison.OrdinalIgnoreCase) && !ext.Equals(".xlsm", StringComparison.OrdinalIgnoreCase)) return null;
+        NarrativeInspection ins;
+        try { ins = new NarrativeReader(excel).Inspect(path); }
+        catch (Exception e) when (e is NarrativeLayoutException or IOException or InvalidDataException or KeyNotFoundException or InvalidOperationException) { return null; }
+        if (ins.Map.IsStandard && ins.Undecided.Count == 0 || ins.Undecided.Count == 0) return null;
+        if (project is not null)
+        {
+            var saved = ReadSaved(Path.Combine(project.PathOf(FolderStandard.ToolboxData), MapFileName));
+            if (saved.TryGetValue(ins.Map.HeaderHash, out var entry))
+            {
+                var (applied, refused) = NarrativeLayout.Apply(ins.Map with { Columns = new Dictionary<NarrativeRole, string>() }, ToChoices(entry.Columns));
+                if (refused.Count == 0 && NarrativeLayout.Required.All(r => applied.Col(r) != null)) return null;
+            }
+        }
+        return PromptCost.Step((prompts ?? PromptRegistry.Default).Get(PromptId, "1"), ToolCostEstimates.ModelResolver(claude),
+            "Narrative column mapping", 1, PromptText(ins.Map).Length, focus: "mapping the narrative columns");
+    }
+
+    private static Dictionary<string, SavedMap> ReadSaved(string path)
+    {
+        try { return File.Exists(path) ? JsonSerializer.Deserialize<Dictionary<string, SavedMap>>(File.ReadAllText(path)) ?? [] : []; }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return []; }
+    }
+
     private static async Task SaveAsync(ToolRunContext ctx, string narrativePath, NarrativeColumnMap map, Dictionary<string, SavedMap> saved, CancellationToken ct)
     {
         saved[map.HeaderHash] = new SavedMap(Path.GetFileName(narrativePath),

@@ -4,6 +4,7 @@ version: 1
 tier: standard
 max_tokens: 4000
 cache_parts: false
+web_max_uses: 3
 source: cut-sheet-finder skill, step 4 (web search) + "Known sources"
 ---
 You find the manufacturer's product data sheet (cut sheet) PDF for ONE millwork schedule item, for Edge Construction Specialties' submittals. Use web search. The user message gives the item as JSON: tag, category (Material, Hardware, Appliance or Plumbing), title, manufacturer, model and finish.

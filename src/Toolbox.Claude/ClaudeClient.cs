@@ -176,11 +176,18 @@ public sealed class ClaudeClient : IClaudeClient, IDisposable
                 : new BetaOutputConfig { Format = new BetaJsonOutputFormat { Schema = schema }, Effort = r.Effort.Trim().ToLowerInvariant() },
         };
         if (r.AllowWebSearch)
-            p = p with { Tools = [new BetaToolUnion(new BetaWebSearchTool20260318 { MaxUses = _options.WebSearchMaxUses })] };
+            p = p with { Tools = [new BetaToolUnion(new BetaWebSearchTool20260318 { MaxUses = WebUsesFor(r) })] };
         if (_options.RefusalFallbacks && FallbackModels.Contains(model))
             p = p with { Betas = [FallbackBeta], Fallbacks = new BetaFallbacksParam(new Default()) };
         return p;
     }
+
+    /// <summary>
+    /// Web searches allowed in one request: the request's own cap (prompt front matter or the caller's default) when set,
+    /// never more than the client option. The tool is web_search_20260318 (dynamic filtering, Claude 4.6 and later).
+    /// </summary>
+    internal int WebUsesFor(ClaudeRequest r) =>
+        r.WebMaxUses is { } n && n > 0 ? Math.Min(n, _options.WebSearchMaxUses) : _options.WebSearchMaxUses;
 
     private string ResolveKey()
     {

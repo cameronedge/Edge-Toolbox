@@ -13,7 +13,9 @@ public sealed record UsageEntry(
     long OutputTokens,
     decimal CostUsd,
     string Status,
-    string? RunId = null)
+    string? RunId = null,
+    decimal? EstimateLowUsd = null,   // the estimate shown before Run, when the tool gave one
+    decimal? EstimateHighUsd = null)
 {
     [JsonIgnore] public string Month => UsageLedger.MonthOf(Date);
 }
@@ -120,6 +122,26 @@ public static class ClaudeBudget
     /// <summary>True when the run uses Claude and this month's spend is over the budget.</summary>
     public static bool NeedsConfirm(bool usesClaude, decimal spent, decimal? budget) =>
         usesClaude && Level(spent, budget) == BudgetLevel.Over;
+
+    /// <summary>Runs estimated over this ask first unless the user changes it in Settings (empty = never ask).</summary>
+    public const decimal DefaultConfirmOverUsd = 2.00m;
+
+    /// <summary>
+    /// The ONE question asked before a Claude run, or null when it can start without asking. It covers both reasons to
+    /// ask: this month's spend is over the budget, and the run's estimate (the high end) is over the Settings threshold.
+    /// </summary>
+    public static string? RunConfirmText(bool usesClaude, decimal spent, decimal? budget, decimal? estimateUsd, decimal? confirmOverUsd)
+    {
+        if (!usesClaude) return null;
+        bool overBudget = Level(spent, budget) == BudgetLevel.Over;
+        bool big = estimateUsd is { } e && confirmOverUsd is { } c && e > c;
+        string Money(decimal v) => "$" + v.ToString("0.00", CultureInfo.InvariantCulture);
+        if (overBudget && big)
+            return $"You're over your monthly Claude budget ({Money(budget!.Value)}), and this run is estimated at about {Money(estimateUsd!.Value)}. Run it anyway?";
+        if (overBudget) return ConfirmText(budget!.Value);
+        if (big) return $"This run is estimated at about {Money(estimateUsd!.Value)}. Run it?";
+        return null;
+    }
 
     public static string ConfirmText(decimal budget) =>
         $"You're over your monthly Claude budget (${budget.ToString("0.00", CultureInfo.InvariantCulture)}). Run anyway?";

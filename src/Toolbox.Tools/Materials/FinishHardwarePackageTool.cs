@@ -26,7 +26,7 @@ namespace Toolbox.Tools.Materials;
 /// </list>
 /// Revision mode (the workbook exists and the user picks "Revise"): load it, review, diff, rebuild only what changed.
 /// </summary>
-public sealed class FinishHardwarePackageTool(
+public sealed partial class FinishHardwarePackageTool(
     IClaudeClient claude,
     IPdfService pdf,
     IExcelService excel,
@@ -246,7 +246,7 @@ public sealed class FinishHardwarePackageTool(
             var (page, name) = chosen[i];
             ctx.Host.Progress($"Reading the {name} schedule at high resolution ({i + 1} of {chosen.Count})...", 0.15 + 0.25 * i / chosen.Count);
             ctx.Progress.Report($"Reading the {name} finish schedule", i, chosen.Count);
-            var tiles = await ScheduleTiler.RenderTilesAsync(doc, page, name, ct: ct);
+            var tiles = await ScheduleTiler.RenderTilesAsync(doc, page, name, ScheduleTiler.AreaFor(doc, page, ScheduleArea.Finish), ct);
             var res = await AskAsync(ctx, MaterialsPrompts.ExtractFinishSchedule(tiles, name, _prompts), ct);
             var ex = MaterialsPrompts.ParseExtraction(res.Json);
             allRows.AddRange(ex.Rows);

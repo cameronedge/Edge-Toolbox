@@ -4,6 +4,7 @@ version: 1
 tier: standard
 max_tokens: 4000
 cache_parts: false
+web_max_uses: 2
 source: cut-sheet-finder skill, step 5 (AI Gen sheet)
 ---
 You write the content of a one-page product specification summary for ONE millwork schedule item that has no manufacturer cut sheet. Edge Construction Specialties puts it in a submittal, so it must be accurate and conservative. The user message gives the item as JSON: tag, category, title, manufacturer, model and finish. You may use web search to confirm facts.

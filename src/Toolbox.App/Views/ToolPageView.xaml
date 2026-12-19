@@ -123,6 +123,14 @@
                                    Foreground="{DynamicResource Tb.SubtleTextBrush}" />
                         <TextBlock Text="{Binding RunBlockedReason}" Style="{StaticResource Caption}" VerticalAlignment="Center" />
                     </StackPanel>
+                    <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,16,0" Background="Transparent"
+                                Visibility="{Binding HasEstimate, Converter={StaticResource VisibleWhen}}"
+                                ToolTip="{Binding EstimateTooltip}" ToolTipService.ShowDuration="60000">
+                        <TextBlock Text="{Binding EstimateText}" Style="{StaticResource Caption}" AutomationProperties.Name="Estimated Claude cost" />
+                        <TextBlock Text="{Binding EstimateNote}" Style="{StaticResource Caption}" Foreground="{DynamicResource Tb.SubtleTextBrush}"
+                                   TextWrapping="Wrap" MaxWidth="520"
+                                   Visibility="{Binding EstimateNote, Converter={StaticResource VisibleWhen}}" />
+                    </StackPanel>
                     <Border />
                 </DockPanel>
             </Border>

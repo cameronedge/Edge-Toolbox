@@ -97,15 +97,14 @@ public sealed partial class DoorScheduleTool(IClaudeClient claude, IPdfService p
         {
             ct.ThrowIfCancellationRequested();
             var (page, name) = schedulePages[i];
-            var text = FinishSheetFinder.TextIn(doc, page);
-            if (text.Length > MaxSheetText) text = text[..MaxSheetText];
-            bool hasDoors = Regex.IsMatch(text, @"DOOR\s+SCHEDULE", RegexOptions.IgnoreCase) || !Regex.IsMatch(text, @"HARDWARE\s+SET", RegexOptions.IgnoreCase);
-            bool hasSets = Regex.IsMatch(text, @"HARDWARE\s+SET|HDW\s+SET|HW\s+SET", RegexOptions.IgnoreCase);
+            var text = SheetText(doc, page);
+            var (hasDoors, hasSets) = SheetHolds(text);
             ctx.Host.Progress($"Reading sheet {name} at high resolution ({i + 1} of {schedulePages.Count})...", 0.1 + 0.3 * i / schedulePages.Count);
             ctx.Progress.Report($"Reading schedule sheet {name}", i, schedulePages.Count);
-            var tiles = await ScheduleTiler.RenderTilesAsync(doc, page, name, ct: ct);
+            // each schedule is tiled on its own area (crop) of the sheet; the vector text stays the whole sheet
             if (hasDoors)
             {
+                var tiles = await ScheduleTiler.RenderTilesAsync(doc, page, name, ScheduleTiler.AreaFor(doc, page, ScheduleArea.Doors), ct);
                 var m = new DoorPartMerger(name);
                 // a schedule with more tags than one part holds is read in parts from the start: cache the tiles
                 bool dense = DoorSheetFinder.TagLikeWords(doc, [page]).Count > DoorPartSize;
@@ -115,6 +114,7 @@ public sealed partial class DoorScheduleTool(IClaudeClient claude, IPdfService p
             }
             if (hasSets)
             {
+                var tiles = await ScheduleTiler.RenderTilesAsync(doc, page, name, ScheduleTiler.AreaFor(doc, page, ScheduleArea.HardwareSets), ct);
                 var m = new SetPartMerger();
                 bool dense = SetHeadingRx().Matches(text).Count > SetPartSize;
                 await ReadInPartsAsync(ctx, m, (read, limit) => DoorPrompts.ExtractHardwareSets(tiles, name, text, read, limit, _prompts),

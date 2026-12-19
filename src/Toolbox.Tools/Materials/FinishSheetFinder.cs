@@ -182,12 +182,13 @@ public static class ScheduleTiler
         return list;
     }
 
-    /// <summary>Renders the tiles of one sheet. The scale drops below 10800 px/sheet only if the table needs over <see cref="MaxTiles"/> tiles.</summary>
-    public static async Task<IReadOnlyList<(byte[] Png, string Label)>> RenderTilesAsync(IPdfDocument doc, int page, string sheetName,
-        RectPt? region = null, CancellationToken ct = default)
+    /// <summary>
+    /// The tiles of one sheet without rendering them: the boxes (points) and the px-per-point scale. The scale drops
+    /// below 10800 px/sheet only if the area needs over <see cref="MaxTiles"/> tiles. The cost estimate uses the same plan.
+    /// </summary>
+    public static (IReadOnlyList<(RectPt Box, int Row, int Col)> Layout, double Scale) Plan(IPdfDocument doc, int page, RectPt area)
     {
         var (pw, _) = doc.PageSize(page);
-        var area = region ?? TableRegion(doc, page);
         double scale = HiResWidth / pw;
         var layout = Layout(area, scale);
         while (layout.Count > MaxTiles && scale > 1.0)
@@ -195,6 +196,25 @@ public static class ScheduleTiler
             scale *= 0.85;
             layout = Layout(area, scale);
         }
+        return (layout, scale);
+    }
+
+    /// <summary>The tile sizes in pixels a <see cref="Plan"/> renders (for the image token estimate).</summary>
+    public static IReadOnlyList<(int W, int H)> PixelSizes(IPdfDocument doc, int page, RectPt area)
+    {
+        var (layout, scale) = Plan(doc, page, area);
+        return layout.Select(t => (Math.Max(1, (int)Math.Round(t.Box.W * scale)), Math.Max(1, (int)Math.Round(t.Box.H * scale)))).ToList();
+    }
+
+    /// <summary>The area to tile for a schedule: its crop where the vector text shows it, else the table region.</summary>
+    public static RectPt AreaFor(IPdfDocument doc, int page, ScheduleArea area) => ScheduleCrop.Find(doc, page, area).Region;
+
+    /// <summary>Renders the tiles of one sheet (see <see cref="Plan"/>).</summary>
+    public static async Task<IReadOnlyList<(byte[] Png, string Label)>> RenderTilesAsync(IPdfDocument doc, int page, string sheetName,
+        RectPt? region = null, CancellationToken ct = default)
+    {
+        var area = region ?? TableRegion(doc, page);
+        var (layout, scale) = Plan(doc, page, area);
         var tiles = new List<(byte[], string)>();
         foreach (var (box, row, col) in layout)
         {

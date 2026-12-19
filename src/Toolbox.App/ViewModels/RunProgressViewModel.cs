@@ -42,9 +42,10 @@ public sealed partial class RunProgressViewModel(Func<DateTimeOffset>? clock = n
     partial void OnCostTextChanged(string value) => OnPropertyChanged(nameof(HasCost));
 
     /// <summary>Resets everything for a new run.</summary>
-    public void Start()
+    public void Start(string? estimateRange = null)
     {
         _model.Start("Starting");
+        EstimateRange = estimateRange;
         Cost = 0;
         CostText = "";
         Refresh();
@@ -66,7 +67,8 @@ public sealed partial class RunProgressViewModel(Func<DateTimeOffset>? clock = n
     public void Finish(ProgressState state, string step)
     {
         _model.Finish(state, step);
-        if (Cost > 0) CostText = FormatCost(Cost, "this run");
+        if (EstimateRange is { } range) CostText = FormatCost(Cost, $"(estimated {range})");
+        else if (Cost > 0) CostText = FormatCost(Cost, "this run");
         Refresh();
     }
 
@@ -75,6 +77,7 @@ public sealed partial class RunProgressViewModel(Func<DateTimeOffset>? clock = n
         _model.Reset();
         Cost = 0;
         CostText = "";
+        EstimateRange = null;
         Refresh();
     }
 
@@ -98,6 +101,9 @@ public sealed partial class RunProgressViewModel(Func<DateTimeOffset>? clock = n
             _ => "",
         };
     }
+
+    /// <summary>The estimate shown before Run ("$0.80–$1.50"), shown again beside the actual cost when the run ends.</summary>
+    public string? EstimateRange { get; private set; }
 
     public static string FormatCost(decimal usd, string suffix) =>
         $"Claude: ${usd.ToString("0.00", CultureInfo.InvariantCulture)} {suffix}";
