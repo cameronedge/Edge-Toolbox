@@ -221,7 +221,7 @@ public sealed partial class ToolPageViewModel : ObservableObject
         try
         {
             var inputs = Inputs.Where(i => i.HasPath).ToDictionary(i => i.Spec.Key, i => i.Path!);
-            foreach (var p in inputs.Values) scope.Input(p);
+            foreach (var i in Inputs.Where(i => i.HasPath)) scope.Input(i.Path!, i.Spec.Label);
             var ctx = new ToolRunContext
             {
                 Project = Project,

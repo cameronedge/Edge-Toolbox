@@ -108,6 +108,9 @@ public static class AppServices
         });
         s.AddSingleton<ShellContext>();
         s.AddSingleton<AdminServices>();
+        s.AddSingleton<ProjectFilesService>();
+        s.AddSingleton<IFileLauncher, ShellFileLauncher>();
+        s.AddSingleton(sp => new ProjectFilesViewModel(sp.GetRequiredService<ProjectFilesService>(), sp.GetRequiredService<IFileLauncher>()));
         s.AddSingleton<MainViewModel>();
         s.AddTransient<MainWindow>();
 

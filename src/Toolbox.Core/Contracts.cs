@@ -66,6 +66,8 @@ public interface IRunScope : IDisposable
 {
     string RunId { get; }
     void Input(string path);
+    /// <summary>An input with the role it plays for the tool (the input's label, e.g. "Arch drawing set"). Optional field in the log.</summary>
+    void Input(string path, string? role) => Input(path);
     void Output(WriteResult result);
     void Gate(string gate, string decision);
     void Warning(string message);

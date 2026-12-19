@@ -28,6 +28,7 @@ public sealed class LiveRunScope(IRunScope inner, Action<decimal> onCost) : IRun
     public IRunScope Inner => inner;
     public string RunId => inner.RunId;
     public void Input(string path) => inner.Input(path);
+    public void Input(string path, string? role) => inner.Input(path, role);
     public void Output(WriteResult result) => inner.Output(result);
     public void Gate(string gate, string decision) => inner.Gate(gate, decision);
     public void Warning(string message) => inner.Warning(message);
