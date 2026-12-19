@@ -13,7 +13,8 @@ public enum BuilderField
 public enum WorkOrdersField { ProjectName, WoName, Status, WoType, Cost, Revenue, EndDate, Legacy, Submittal, Rework }
 
 /// <summary>One existing builder row: only its WO number, description and type text are read.</summary>
-public sealed record BuilderRow(int Row, string Number, string Description, string Type);
+/// <param name="AdjHours">The typed Adj Eng Hours number, when the cell holds one (a formula or text gives null).</param>
+public sealed record BuilderRow(int Row, string Number, string Description, string Type, double? AdjHours = null);
 
 /// <param name="ConstantsRow">The rate constants row (row 2): never read, never written.</param>
 /// <param name="DataStartRow">Where WO rows start.</param>
@@ -130,7 +131,9 @@ internal static partial class WoTemplates
 
         // 2. From here on: the constants row and the values of computed columns are off limits.
         var computedCols = cols.Where(kv => BuilderTemplate.Computed.Contains(kv.Key)).Select(kv => kv.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        sheet.Forbidden = (row, col, kind) => row == constants || (row > header && kind == "text" && computedCols.Contains(col));
+        var adjCol = cols.GetValueOrDefault(BuilderField.AdjEngHours);
+        sheet.Forbidden = (row, col, kind) => row == constants || (row > header && kind == "text" && computedCols.Contains(col))
+                                              || (kind == "number" && !string.Equals(col, adjCol, StringComparison.OrdinalIgnoreCase));
 
         // 3. Totals row: SUM formulas right under the header.
         int? totals = null;
@@ -164,7 +167,7 @@ internal static partial class WoTemplates
             if (no.Length == 0) continue;
             var desc = cols.TryGetValue(BuilderField.Description, out var dc) ? sheet.Text(r, dc)?.Trim() ?? "" : "";
             var type = cols.TryGetValue(BuilderField.WoType, out var tc) ? sheet.Text(r, tc)?.Trim() ?? "" : "";
-            rows.Add(new BuilderRow(r, no, desc, type));
+            rows.Add(new BuilderRow(r, no, desc, type, adjCol is null ? null : sheet.Number(r, adjCol)));
         }
         int dataStart = first > 0 ? first : sumStart > after ? sumStart : after + 1;
         return new BuilderTemplate(sheet.Name, header, constants, totals, dataStart, cols, rows, last);

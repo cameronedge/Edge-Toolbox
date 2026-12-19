@@ -16,6 +16,11 @@ public sealed record WoSuggestion(
     int DroppedCells,
     int Calls);
 
+/// <summary>Claude's drafting-hour estimate for one WO (Adj Eng Hours), with a one-line basis.</summary>
+public sealed record WoEstimate(string Number, double Hours, string Basis);
+
+public sealed record WoEstimateResult(IReadOnlyDictionary<string, WoEstimate> Estimates, IReadOnlyList<string> Notes, int DroppedCells, int Calls);
+
 /// <summary>
 /// The "Suggest" step (prompt wo-setup.suggest-groups v1). Only headings, descriptions, areas, scope codes, units and
 /// drawing refs are sent; no pricing column is ever read, and any cell holding '$' is dropped (and counted). Long
@@ -96,6 +101,122 @@ public static class WoSetupPrompts
         var added = known.Skip(existing.Count).ToList();
         if (dropped > 0) log.Warning($"wo-setup: {dropped} cell(s) holding '$' were left out of the suggestion prompt.");
         return new WoSuggestion(added, result, notes, dropped, calls);
+    }
+
+    // ------------------------------------------------------------------ Adj Eng Hours estimate
+
+    public const string EstimatePromptId = "wo-setup.estimate-hours";
+    public const int EstimateBatchSize = 20;
+
+    private sealed record EstimateAnswer(
+        [property: JsonPropertyName("estimates")] List<EstimateItem>? Estimates,
+        [property: JsonPropertyName("notes")] List<string>? Notes);
+
+    private sealed record EstimateItem(
+        [property: JsonPropertyName("number")] string? Number,
+        [property: JsonPropertyName("hours")] double? Hours,
+        [property: JsonPropertyName("basis")] string? Basis);
+
+    private static string MostCommon(IEnumerable<string> values) =>
+        values.Where(v => v.Trim().Length > 0).GroupBy(v => v.Trim()).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault() ?? "";
+
+    /// <summary>
+    /// The prompt text for a batch of WOs: number, description, type, section and room, then each assigned scope line's
+    /// description, scope code, unit, quantity and drawing refs. Nothing else is sent; any cell holding '$' is dropped.
+    /// </summary>
+    public static string EstimateText(IReadOnlyList<WoSpec> batch, IReadOnlyList<WoLine> lines, IReadOnlyDictionary<int, string> assignments, out int dropped)
+    {
+        dropped = 0;
+        var byWo = lines.Where(l => l.NeedsAssignment && assignments.TryGetValue(l.Row, out var a) && !WoSetupRules.IsNa(a))
+            .GroupBy(l => assignments[l.Row].Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+        var sb = new StringBuilder();
+        foreach (var w in batch)
+        {
+            var ls = byWo.GetValueOrDefault(w.Number.Trim()) ?? [];
+            sb.Append("WO ").Append(w.Number.Trim()).Append(" | ").Append(Cell(w.Description, ref dropped)).Append(" | ").Append(w.Type.Trim())
+              .Append(" | section: ").Append(Cell(MostCommon(ls.Select(l => l.Section)), ref dropped))
+              .Append(" | room: ").Append(Cell(MostCommon(ls.Select(l => l.Region.Length > 0 ? l.Region : l.Area)), ref dropped));
+            if (w.FloorPlan || WoSetupRules.Parse(w.Number)?.Prefix == "F")
+            {
+                var level = System.Text.RegularExpressions.Regex.Match(w.Description, @"\d+").Value;
+                sb.Append(" | floor plan: level ").Append(level.Length > 0 ? level : "?");
+            }
+            sb.Append('\n');
+            foreach (var l in ls)
+            {
+                var refs = string.Join(" ", new[] { Cell(l.FloorPlan, ref dropped), Cell(l.Elevation, ref dropped) }.Where(x => x.Length > 0));
+                sb.Append("  ").Append(Cell(l.Description, ref dropped)).Append(" | ").Append(Cell(l.ScopeCode, ref dropped))
+                  .Append(" | ").Append(Cell(l.Uom, ref dropped)).Append(" | ").Append(Cell(l.Quantity, ref dropped))
+                  .Append(" | ").Append(refs).Append('\n');
+            }
+            if (ls.Count == 0 && !w.FloorPlan) sb.Append("  (no scope lines)\n");
+            sb.Append('\n');
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>Asks Claude for drafting-hour estimates of <paramref name="wos"/>, in batches of <see cref="EstimateBatchSize"/>.</summary>
+    public static async Task<WoEstimateResult> EstimateAsync(IClaudeClient claude, PromptRegistry prompts, IRunScope log,
+        IReadOnlyList<WoLine> lines, IReadOnlyList<WoSpec> wos, IReadOnlyDictionary<int, string> assignments,
+        IStepProgress? progress = null, CancellationToken ct = default)
+    {
+        var def = prompts.Get(EstimatePromptId, "1");
+        var estimates = new Dictionary<string, WoEstimate>(StringComparer.OrdinalIgnoreCase);
+        var notes = new List<string>();
+        int dropped = 0, calls = 0;
+        var batches = wos.Where(w => w.Number.Trim().Length > 0).Chunk(EstimateBatchSize).ToList();
+        for (int i = 0; i < batches.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            progress?.Report("Claude is estimating drafting hours", i, batches.Count);
+            var text = EstimateText(batches[i], lines, assignments, out var d);
+            dropped += d;
+            var res = await claude.AskAsync(def.ToRequest([new TextPart(text)]), ct).ConfigureAwait(false);
+            calls++;
+            log.Usage(res.Usage.Model, res.Usage.InputTokens, res.Usage.OutputTokens, res.Usage.CostUsd);
+            ApplyEstimates(res.Json, batches[i], estimates, notes);
+        }
+        progress?.Report("Claude is estimating drafting hours", batches.Count, batches.Count);
+        if (dropped > 0) log.Warning($"wo-setup: {dropped} cell(s) holding '$' were left out of the hours estimate prompt.");
+        return new WoEstimateResult(estimates, notes, dropped, calls);
+    }
+
+    /// <summary>Reads one estimate answer: only WOs of the batch, finite non-negative hours rounded to a half hour.</summary>
+    internal static void ApplyEstimates(string json, IReadOnlyList<WoSpec> batch, Dictionary<string, WoEstimate> into, List<string> notes)
+    {
+        EstimateAnswer? ans;
+        try { ans = JsonSerializer.Deserialize<EstimateAnswer>(json, Json); }
+        catch (JsonException) { notes.Add("An hours estimate answer could not be read and was skipped."); return; }
+        if (ans is null) return;
+        var numbers = batch.Select(w => w.Number.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in ans.Estimates ?? [])
+        {
+            var no = (e.Number ?? "").Trim();
+            if (!numbers.Contains(no)) { if (no.Length > 0) notes.Add($"An estimate for unknown WO \"{no}\" was skipped."); continue; }
+            if (e.Hours is not { } h || !double.IsFinite(h) || h < 0 || h > 2000) { notes.Add($"The estimate for {no} was not a usable number and was skipped."); continue; }
+            var basis = (e.Basis ?? "").Replace("$", "").Replace('\n', ' ').Trim();
+            into[no] = new WoEstimate(no.ToUpperInvariant(), Math.Round(h * 2, MidpointRounding.AwayFromZero) / 2, basis);
+        }
+        foreach (var n in ans.Notes ?? []) if (!string.IsNullOrWhiteSpace(n)) notes.Add(n.Replace("$", "").Trim());
+        int missed = numbers.Count(n => !into.ContainsKey(n));
+        if (missed > 0) notes.Add($"{missed} WO(s) got no hours estimate; type their hours by hand.");
+    }
+
+    /// <summary>
+    /// Puts estimates into the WO list: a WO with no hours gets the estimate; a WO that already has hours keeps them
+    /// unless <paramref name="overwrite"/>. Returns the new list and how many WOs were filled.
+    /// </summary>
+    public static (List<WoSpec> Wos, int Filled) Merge(IReadOnlyList<WoSpec> wos, IReadOnlyDictionary<string, WoEstimate> estimates, bool overwrite = false)
+    {
+        int filled = 0;
+        var list = wos.Select(w =>
+        {
+            if (!estimates.TryGetValue(w.Number.Trim(), out var e) || (w.AdjHours is not null && !overwrite)) return w;
+            filled++;
+            return w with { AdjHours = e.Hours, AdjBasis = e.Basis };
+        }).ToList();
+        return (list, filled);
     }
 
     /// <summary>Applies one answer: unknown rows are ignored, new numbers are checked, an existing number is reused as is.</summary>

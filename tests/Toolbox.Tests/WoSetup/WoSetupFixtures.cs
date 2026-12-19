@@ -46,7 +46,8 @@ internal static class WoFixtures
     /// <paramref name="refError"/>: the A-02 builder row has a #REF! criteria. <paramref name="templateRows"/>: formula rows
     /// with no WO below the data (as the real templates have).
     /// </summary>
-    public static string Synthetic(string dir, bool legacy = false, bool assigned = false, bool refError = false, int templateRows = 0)
+    public static string Synthetic(string dir, bool legacy = false, bool assigned = false, bool refError = false, int templateRows = 0,
+        string budgetTitle = "Edge- Submittals and Shop Drawings/Mockup/Closeout")
     {
         var path = Path.Combine(dir, $"Test Narrative {Guid.NewGuid():N}"[..22] + ".xlsx");
         using var wb = new XLWorkbook();
@@ -66,7 +67,7 @@ internal static class WoFixtures
             ["C"] = "PROJECT", ["F"] = "Floor Plan Page", ["G"] = "Elevation, Detail, Section Plan", ["H"] = "Furnished with Tax @ Rate below",
             ["I"] = "Installed with accepted deliveries and stocking", ["J"] = "Total All Bldgs", ["K"] = "Area", ["L"] = "Edge Scope Codes",
             ["M"] = "EDGE -UNIT OF MEASURE", ["N"] = "TOTAL UNIT COUNT", ["O"] = "Unit labor Cost", ["T"] = "Sub Total Onsite Labor",
-            ["AE"] = "Supply", ["AQ"] = "Edge- Submittals and Shop Drawings", ["BC"] = "PROJECT TOTAL",
+            ["AE"] = "Supply", ["AQ"] = budgetTitle, ["BC"] = "PROJECT TOTAL",
         };
         foreach (var (c, v) in titles) n.Cell(6, c).Value = v;
         n.Cell("A13").Value = "Dwg No"; n.Cell("B13").Value = "Prod No";
@@ -149,7 +150,7 @@ internal static class WoFixtures
 
     public static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
 
-    /// <summary>Part name → bytes of every zip entry.</summary>
+    /// <summary>Part name Ã¢â€ â€™ bytes of every zip entry.</summary>
     public static Dictionary<string, byte[]> Parts(string path)
     {
         using var z = ZipFile.OpenRead(path);
@@ -200,18 +201,23 @@ internal static class WoFixtures
         public void Output(WriteResult result) => Entries.Add("out " + result.TargetPath);
         public void Gate(string gate, string decision) => Entries.Add($"gate {gate}={decision}");
         public void Warning(string message) => Entries.Add("warn " + message);
-        public void Usage(string model, long inputTokens, long outputTokens, decimal costUsd) { }
+        public void Usage(string model, long inputTokens, long outputTokens, decimal costUsd) => Entries.Add($"usage {model} {inputTokens}/{outputTokens}");
         public void Complete() { }
         public void Fail(Exception ex) { }
         public void Dispose() { }
     }
 
     /// <summary>A host with the WO panel: <paramref name="assign"/> plays the user.</summary>
-    internal sealed class PanelHost(Func<WoSetupSession, Task<WoAssignment?>> assign) : IToolHost, IWoSetupHost
+    internal sealed class PanelHost(Func<WoSetupSession, Task<WoAssignment?>> assign, Func<Question, string>? answer = null) : IToolHost, IWoSetupHost
     {
         public WoSetupSession? Session { get; private set; }
+        public List<Question> Questions { get; } = [];
         public void Progress(string message, double? fraction = null) { }
-        public Task<string> AskAsync(Question question, CancellationToken ct = default) => Task.FromResult(question.Options[0]);
+        public Task<string> AskAsync(Question question, CancellationToken ct = default)
+        {
+            Questions.Add(question);
+            return Task.FromResult(answer?.Invoke(question) ?? question.Options[0]);
+        }
         public Task<ReviewResult> ReviewAsync(string gate, IReadOnlyList<ReviewTable> tables, CancellationToken ct = default) =>
             Task.FromResult(new ReviewResult(true, tables));
         public Task<bool> ConfirmAsync(string message, CancellationToken ct = default) => Task.FromResult(true);

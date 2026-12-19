@@ -17,9 +17,9 @@ public sealed record AdjHoursFormula(string Formula) : AdjHoursValue;
 public sealed record AdjHoursContext(int Row, string? BudEngHoursCell, IReadOnlyList<WoLine> Lines);
 
 /// <summary>
-/// How Adj Eng Hours is filled for NEW builder rows (existing typed values are always kept). The admin has not decided
-/// yet; the shipped strategy leaves the cell blank. Possible later options: "=Bud Eng Hours" (a formula) or an AI
-/// estimate from scope complexity. A strategy must never read pricing; Bud Eng Hours may only be referenced by formula.
+/// How Adj Eng Hours is filled for a builder row: every new WO, and an existing WO whose hours the user changed. An
+/// existing WO whose hours were left as they were keeps its cell untouched. The default is <see cref="AiScopeEstimate"/>.
+/// A strategy must never read pricing; Bud Eng Hours may only be referenced by formula.
 /// </summary>
 public interface IAdjHoursStrategy
 {
@@ -35,12 +35,29 @@ public sealed class LeaveAdjHoursBlank : IAdjHoursStrategy
     public AdjHoursValue? ValueFor(WoSpec wo, AdjHoursContext context) => null;
 }
 
+/// <summary>
+/// The default: the hours shown in the WO list are written as typed numbers. They come from the "Estimate hours" step
+/// (Claude, prompt wo-setup.estimate-hours) and whatever the user accepted, edited or cleared; an empty value leaves
+/// the cell blank.
+/// </summary>
+public sealed class AiScopeEstimate : IAdjHoursStrategy
+{
+    public static readonly AiScopeEstimate Instance = new();
+    public string Name => "AI scope estimate";
+    public AdjHoursValue? ValueFor(WoSpec wo, AdjHoursContext context) =>
+        wo.AdjHours is { } h && double.IsFinite(h) && h >= 0 ? new AdjHoursNumber(Math.Round(h, 1)) : null;
+}
+
 // ---------------------------------------------------------------- plan and report
 
 /// <param name="WorkOrders">Builder order.</param>
-/// <param name="ColumnA">Narrative row → value for the work order column (WO number or NA).</param>
+/// <param name="ColumnA">Narrative row â†’ value for the work order column (WO number or NA).</param>
 /// <param name="WorkOrderColumn">The narrative's work order column (A in the template).</param>
 /// <param name="NarrativeDataStart">First narrative scope row (14 in the template), for the SUMIF ranges when no builder row exists to copy.</param>
+/// <param name="ShopDrawingBudgetColumn">
+/// The narrative column holding the shop drawing budget (titled "...Submittals and Shop Drawings..."), found by title or
+/// picked by the user. Only used in the Eng Budget SUMIF when no builder row can be copied; never read.
+/// </param>
 public sealed record WoWritePlan(
     IReadOnlyList<WoSpec> WorkOrders,
     IReadOnlyDictionary<int, string> ColumnA,
@@ -48,7 +65,8 @@ public sealed record WoWritePlan(
     int NarrativeDataStart,
     IReadOnlyList<WoLine>? Lines = null,
     IAdjHoursStrategy? AdjHours = null,
-    string? ProjectName = null);
+    string? ProjectName = null,
+    string? ShopDrawingBudgetColumn = null);
 
 public sealed record WoWriteReport(
     int NarrativeCells,
@@ -69,8 +87,6 @@ public sealed record WoWriteReport(
 /// </summary>
 public static partial class WoWorkbookWriter
 {
-    /// <summary>Narrative columns the builder SUMIFs total, used only when no builder row exists to copy from.</summary>
-    private const string EngBudgetSource = "AQ", MaterialSource = "AE", RevenueSource = "BC", InstallSource = "T";
     private const int SumifLastRow = 350;
 
     [GeneratedRegex(@"^\s*SUM\(\s*(\$?)([A-Z]{1,3})(\$?)(\d+)\s*:\s*(\$?)([A-Z]{1,3})(\$?)(\d+)\s*\)\s*$", RegexOptions.IgnoreCase)]
@@ -100,7 +116,7 @@ public static partial class WoWorkbookWriter
         var warnings = new List<string>();
         var refFixed = new List<string>();
         var refLeft = new List<string>();
-        var adj = plan.AdjHours ?? LeaveAdjHoursBlank.Instance;
+        var adj = plan.AdjHours ?? AiScopeEstimate.Instance;
 
         // ---------------- templates (read before any edit)
         var tpl = WoTemplates.ReadBuilder(wb, audit);
@@ -129,24 +145,16 @@ public static partial class WoWorkbookWriter
         var fieldCols = tpl.Columns.ToDictionary(kv => kv.Value, kv => kv.Key, StringComparer.OrdinalIgnoreCase);
         var formulaFields = tpl.Columns.Keys.Where(BuilderTemplate.Computed.Contains).ToList();
 
-        // Patterns: the first row (WO rows first) whose formula is free of #REF! and points at its own row.
-        var candidates = tpl.Rows.Select(r => r.Row).Concat(Enumerable.Range(start, Math.Max(0, tpl.LastRow - start + 1))).Distinct().ToList();
-        var pattern = new Dictionary<BuilderField, (string F, int Row)>();
-        foreach (var f in formulaFields)
-        {
-            var col = tpl.Columns[f];
-            foreach (var p in candidates)
-            {
-                var text = builder.Formula(p, col);
-                if (text is null || FormulaRefs.HasRefError(text)) continue;
-                if (!PointsAtRow(FormulaRefs.Shift(text, 1), p + 1, bName, null)) continue;
-                pattern[f] = (text, p);
-                break;
-            }
-        }
+        var pattern = Patterns(tpl, builder);
         var fallback = formulaFields.Where(f => !pattern.ContainsKey(f)).ToList();
-        if (fallback.Count > 0)
-            warnings.Add($"No usable '{bName}' row to copy for {string.Join(", ", fallback.Select(f => Title(tpl, f)))}; the standard template formulas were written.");
+        var standard = fallback.Where(f => f is BuilderField.EngBudget or BuilderField.BudEngHours or BuilderField.General or BuilderField.Submittal or BuilderField.Redline).ToList();
+        var empty = fallback.Except(standard).ToList();
+        if (standard.Count > 0)
+            warnings.Add($"No usable '{bName}' row to copy for {string.Join(", ", standard.Select(f => Title(tpl, f)))}; the standard drafting formulas were written.");
+        if (empty.Count > 0)
+            warnings.Add($"{string.Join(", ", empty.Select(f => Title(tpl, f)))} left empty: no '{bName}' row to copy them from.");
+        if (fallback.Contains(BuilderField.EngBudget) && plan.ShopDrawingBudgetColumn is null)
+            warnings.Add("Eng Budget left empty: no shop drawing budget column was given.");
 
         string? BuilderFormula(BuilderField f, int r)
         {
@@ -169,6 +177,7 @@ public static partial class WoWorkbookWriter
                 if (tpl.Col(f) is { } c && builder.Cell(r.Row, c) is { } el && builder.HasContent(r.Row, c)) d[c] = new XElement(el);
             carry[r.Number] = d;
         }
+        var oldAdj = tpl.Rows.GroupBy(r => r.Number, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().AdjHours, StringComparer.OrdinalIgnoreCase);
         var oldRowOf = tpl.Rows.GroupBy(r => r.Number, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Row, StringComparer.OrdinalIgnoreCase);
 
         int clearTo = Math.Max(newLast, tpl.Rows.Count == 0 ? 0 : tpl.Rows.Max(r => r.Row));
@@ -204,10 +213,12 @@ public static partial class WoWorkbookWriter
             }
             bool existed = carry.TryGetValue(w.Number.Trim(), out var cells);
             bool sameRow = existed && oldRowOf[w.Number.Trim()] == r;
+            // An existing WO whose hours the user changed (or cleared) gets the new value; unchanged hours keep the cell.
+            bool adjChanged = existed && !Same(w.AdjHours, oldAdj.GetValueOrDefault(w.Number.Trim()));
             foreach (var f in carried)
             {
                 if (tpl.Col(f) is not { } col) continue;
-                if (existed)
+                if (existed && !(f == BuilderField.AdjEngHours && adjChanged))
                 {
                     if (sameRow) continue;
                     if (cells!.TryGetValue(col, out var el)) builder.PutCopy(r, col, el);
@@ -285,6 +296,40 @@ public static partial class WoWorkbookWriter
         return new WoWriteReport(narrCells, n, woRows, tpl.Version, refFixed, refLeft, warnings);
     }
 
+    private static bool Same(double? a, double? b) => a is null ? b is null : b is not null && Math.Abs(a.Value - b.Value) < 0.05;
+
+    /// <summary>Per builder column, the first row (WO rows first) whose formula is free of #REF! and points at its own row.</summary>
+    private static Dictionary<BuilderField, (string F, int Row)> Patterns(BuilderTemplate tpl, SheetXml builder)
+    {
+        int start = tpl.DataStartRow;
+        var candidates = tpl.Rows.Select(r => r.Row).Concat(Enumerable.Range(start, Math.Max(0, tpl.LastRow - start + 1))).Distinct().ToList();
+        var pattern = new Dictionary<BuilderField, (string F, int Row)>();
+        foreach (var f in tpl.Columns.Keys.Where(BuilderTemplate.Computed.Contains))
+        {
+            var col = tpl.Columns[f];
+            foreach (var p in candidates)
+            {
+                var text = builder.Formula(p, col);
+                if (text is null || FormulaRefs.HasRefError(text)) continue;
+                if (!PointsAtRow(FormulaRefs.Shift(text, 1), p + 1, builder.Name, null)) continue;
+                pattern[f] = (text, p);
+                break;
+            }
+        }
+        return pattern;
+    }
+
+    /// <summary>
+    /// True when the builder has an Eng Budget column but no row to copy its formula from, so the default SUMIF needs
+    /// the narrative's shop drawing budget column.
+    /// </summary>
+    public static bool NeedsShopDrawingBudget(string path)
+    {
+        using var wb = WoWorkbook.OpenRead(path);
+        var tpl = WoTemplates.ReadBuilder(wb);
+        return tpl.Col(BuilderField.EngBudget) is not null && !Patterns(tpl, wb.Sheet(WoWorkbook.BuilderSheet)).ContainsKey(BuilderField.EngBudget);
+    }
+
     private static string Title(BuilderTemplate tpl, BuilderField f) => f switch
     {
         BuilderField.EngBudget => "Eng Budget", BuilderField.BudEngHours => "Bud Eng Hours", BuilderField.General => "General",
@@ -304,7 +349,11 @@ public static partial class WoWorkbookWriter
         return true;
     }
 
-    /// <summary>The template formula for a builder column, from the column titles (used only when no row can be copied).</summary>
+    /// <summary>
+    /// The default formula for a drafting column when no row can be copied: Eng Budget = SUMIF of the shop drawing budget
+    /// column, Bud Eng Hours = Eng Budget / its rate, General/Submittal/Redline = Adj Eng Hours x their rates. Material
+    /// Cost, Revenue, Install Cost and Install Hours get nothing (null).
+    /// </summary>
     private static string? Standard(BuilderTemplate tpl, BuilderField f, int r, WoWritePlan plan)
     {
         string B = Quote(tpl.Sheet), N = Quote(WoWorkbook.NarrativeSheet), a = plan.WorkOrderColumn;
@@ -316,12 +365,8 @@ public static partial class WoWorkbookWriter
             C(from) is { } fc && C(own) is { } oc && k >= 1 ? $"{fc}{r}{(divide ? "/" : "*")}${oc}${k}" : null;
         return f switch
         {
-            BuilderField.EngBudget => Sumif(EngBudgetSource),
-            BuilderField.MaterialCost => Sumif(MaterialSource),
-            BuilderField.Revenue => Sumif(RevenueSource),
-            BuilderField.InstallCost => Sumif(InstallSource),
+            BuilderField.EngBudget => plan.ShopDrawingBudgetColumn is { } sd ? Sumif(sd) : null,
             BuilderField.BudEngHours => Rate(BuilderField.EngBudget, BuilderField.BudEngHours, true),
-            BuilderField.InstallHours => Rate(BuilderField.InstallCost, BuilderField.InstallHours, true),
             BuilderField.General or BuilderField.Submittal or BuilderField.Redline => Rate(BuilderField.AdjEngHours, f, false),
             _ => null,
         };

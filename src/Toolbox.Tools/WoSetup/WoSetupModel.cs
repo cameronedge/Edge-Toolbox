@@ -29,7 +29,12 @@ public sealed record WoLine(
 }
 
 /// <summary>A work order for the Drafting WO Builder. <see cref="Type"/> is the WO Type text ('Draft &amp; Prod' / 'Draft'), empty when the sheet has no such column.</summary>
-public sealed record WoSpec(string Number, string Description, string Type = "", bool FloorPlan = false);
+/// <param name="AdjHours">
+/// Adj Eng Hours to write as a typed number (an accepted estimate or the user's own). For a WO already in the builder
+/// this starts as the typed value there; when it is unchanged the cell is kept exactly as it is.
+/// </param>
+/// <param name="AdjBasis">One line on how the estimate was reached (shown as a tooltip; not written).</param>
+public sealed record WoSpec(string Number, string Description, string Type = "", bool FloorPlan = false, double? AdjHours = null, string AdjBasis = "");
 
 public static class WoTypes
 {

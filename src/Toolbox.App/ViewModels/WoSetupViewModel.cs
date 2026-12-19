@@ -53,7 +53,32 @@ public sealed partial class WoItem : ObservableObject
     [ObservableProperty] public partial int LineCount { get; set; }
     [ObservableProperty] public partial string Problem { get; set; } = "";
 
-    public WoSpec ToSpec() => new(Number.Trim().ToUpperInvariant(), Description.Trim(), Type.Trim(), FloorPlan);
+    /// <summary>Adj Eng Hours to write; editable. Starts as the builder's typed value for an existing WO.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HoursTip))] public partial double? AdjHours { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HoursTip))] public partial string AdjBasis { get; set; } = "";
+    /// <summary>The hours came from Estimate hours and have not been edited since.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HoursTip))] public partial bool IsEstimate { get; set; }
+
+    private bool _settingEstimate;
+
+    partial void OnAdjHoursChanged(double? value)
+    {
+        if (_settingEstimate) return;
+        IsEstimate = false; // the user typed or cleared it
+        if (value is null) AdjBasis = "";
+    }
+
+    public void SetEstimate(double hours, string basis)
+    {
+        _settingEstimate = true;
+        try { AdjHours = hours; } finally { _settingEstimate = false; }
+        AdjBasis = basis;
+        IsEstimate = true;
+    }
+
+    public string? HoursTip => AdjBasis.Length == 0 ? null : (IsEstimate ? "Estimate: " : "Edited. Estimate basis: ") + AdjBasis;
+
+    public WoSpec ToSpec() => new(Number.Trim().ToUpperInvariant(), Description.Trim(), Type.Trim(), FloorPlan, AdjHours, AdjBasis);
 }
 
 /// <summary>
@@ -89,6 +114,7 @@ public sealed partial class WoSetupViewModel : ObservableObject
     public IReadOnlyList<string> Types => _session.HasWoType ? WoTypes.All : [];
     public bool HasWoType => _session.HasWoType;
     public bool CanSuggest => _session.Suggest is not null;
+    public bool CanEstimate => _session.Estimate is not null;
     public IReadOnlyList<WoGroupingStyle> Styles { get; } = [WoGroupingStyle.ByRoom, WoGroupingStyle.ByElement];
     public IReadOnlyList<string> Prefixes { get; } = ["A", "U", "F"];
     public Task<WoAssignment?> Result => _tcs.Task;
@@ -102,9 +128,10 @@ public sealed partial class WoSetupViewModel : ObservableObject
     [ObservableProperty] public partial int UnassignedCount { get; private set; }
     [ObservableProperty] public partial string Status { get; private set; } = "";
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(WriteCommand))] public partial bool CanWrite { get; private set; }
-    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SuggestCommand))] public partial bool IsBusy { get; private set; }
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SuggestCommand), nameof(EstimateHoursCommand))] public partial bool IsBusy { get; private set; }
 
-    private static WoItem FromSpec(WoSpec w) => new() { Number = w.Number, Description = w.Description, Type = w.Type, FloorPlan = w.FloorPlan };
+    private static WoItem FromSpec(WoSpec w) =>
+        new() { Number = w.Number, Description = w.Description, Type = w.Type, FloorPlan = w.FloorPlan, AdjHours = w.AdjHours, AdjBasis = w.AdjBasis };
 
     public IReadOnlyList<WoSpec> Specs => WorkOrders.Select(w => w.ToSpec()).ToList();
 
@@ -317,6 +344,54 @@ public sealed partial class WoSetupViewModel : ObservableObject
         foreach (var l in Lines.Where(l => l.IsUnassigned && s.Assignments.ContainsKey(l.Row))) l.Wo = s.Assignments[l.Row];
         foreach (var n in s.Notes) SuggestionNotes.Add(n);
         if (s.DroppedCells > 0) SuggestionNotes.Add($"{s.DroppedCells} cell(s) holding '$' were not sent to Claude.");
+    }
+
+    private bool CanEstimateNow() => CanEstimate && !IsBusy;
+
+    /// <summary>
+    /// Asks Claude for drafting hours of the WOs that have none (or only an unedited estimate). Typed hours, the
+    /// builder's existing values and the user's edits are never replaced. The results stay editable before writing.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanEstimateNow))]
+    public async Task EstimateHoursAsync()
+    {
+        if (_session.Estimate is null) return;
+        var targets = WorkOrders.Where(w => w.Number.Trim().Length > 0 && (w.AdjHours is null || w.IsEstimate)).ToList();
+        SuggestionNotes.Clear();
+        if (targets.Count == 0)
+        {
+            SuggestionNotes.Add("Every WO already has hours. Clear a WO's hours to estimate it again.");
+            return;
+        }
+        IsBusy = true;
+        Status = $"Claude is estimating drafting hours for {targets.Count} WO(s)...";
+        try
+        {
+            var r = await _session.Estimate(targets.Select(t => t.ToSpec()).ToList(), Assignments(), CancellationToken.None);
+            ApplyEstimates(r, targets);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            SuggestionNotes.Add("The hours estimate failed: " + ex.Message);
+        }
+        finally { IsBusy = false; Refresh(); }
+    }
+
+    public void ApplyEstimates(WoEstimateResult r, IReadOnlyList<WoItem>? targets = null)
+    {
+        int n = 0;
+        foreach (var w in targets ?? WorkOrders.Where(w => w.AdjHours is null || w.IsEstimate).ToList())
+            if (r.Estimates.TryGetValue(w.Number.Trim(), out var e)) { w.SetEstimate(e.Hours, e.Basis); n++; }
+        SuggestionNotes.Add($"Hours estimated for {n} WO(s). Check them in the Adj Eng Hours column; edit or clear any before writing.");
+        foreach (var x in r.Notes) SuggestionNotes.Add(x);
+        if (r.DroppedCells > 0) SuggestionNotes.Add($"{r.DroppedCells} cell(s) holding '$' were not sent to Claude.");
+    }
+
+    /// <summary>Clears the hours that came from Estimate hours and were not edited.</summary>
+    [RelayCommand]
+    public void ClearEstimates()
+    {
+        foreach (var w in WorkOrders.Where(w => w.IsEstimate)) w.AdjHours = null;
     }
 
     [RelayCommand(CanExecute = nameof(CanWrite))]

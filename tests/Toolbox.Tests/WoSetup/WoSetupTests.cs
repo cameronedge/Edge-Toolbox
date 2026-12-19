@@ -163,7 +163,9 @@ public class WoSetupTests
     {
         using var dir = new TempDir("wo");
         var src = Synthetic(dir.Path, legacy, assigned: true, refError: true, templateRows: 2);
-        var wos = Enumerable.Range(1, 12).Select(i => new WoSpec($"A-{i:00}", $"Room {i}", legacy ? "" : "Draft & Prod")).ToList();
+        // A-01/A-02 exist with typed hours 4.5/6 (passed through unchanged, as the panel does).
+        var wos = Enumerable.Range(1, 12).Select(i => new WoSpec($"A-{i:00}", $"Room {i}", legacy ? "" : "Draft & Prod",
+            AdjHours: i == 1 ? 4.5 : i == 2 ? 6 : null)).ToList();
         var plan = new WoWritePlan(wos, new Dictionary<int, string> { [16] = "A-01", [17] = "A-01", [19] = "A-02", [20] = "NA" }, "A", 14);
         var dest = Path.Combine(dir.Path, "out.xlsx");
         var report = WoWorkbookWriter.Write(src, dest, plan);
@@ -210,7 +212,7 @@ public class WoSetupTests
     {
         using var dir = new TempDir("wo");
         var src = Synthetic(dir.Path, assigned: true);
-        var wos = new List<WoSpec> { new("A-00", "New first", "Draft"), new("A-01", "Concierge - G100", "Draft & Prod"), new("A-02", "Front Desk", "Draft & Prod") };
+        var wos = new List<WoSpec> { new("A-00", "New first", "Draft"), new("A-01", "Concierge - G100", "Draft & Prod", AdjHours: 4.5), new("A-02", "Front Desk", "Draft & Prod", AdjHours: 6) };
         var dest = Path.Combine(dir.Path, "out.xlsx");
         WoWorkbookWriter.Write(src, dest, new WoWritePlan(wos, new Dictionary<int, string>(), "A", 14));
         using var a = WoWorkbook.OpenRead(src);
@@ -387,13 +389,16 @@ public class WoSetupTests
         BuilderTemplate truth;
         WorkOrdersTemplate truthWo;
         using (var wb = WoWorkbook.OpenRead(assigned)) { truth = WoTemplates.ReadBuilder(wb); truthWo = WoTemplates.ReadWorkOrders(wb)!; }
-        var wos = truth.Rows.Select(r => new WoSpec(r.Number, r.Description, r.Type)).ToList();
+        var wos = truth.Rows.Select(r => new WoSpec(r.Number, r.Description, r.Type, AdjHours: r.AdjHours)).ToList();
+        var budget = WoSetupTool.ShopDrawingBudgetColumn(map);
+        Assert.Equal("AQ", budget); // found by its title, not by position
         var colA = lines.Where(l => l.ExistingWo.Length > 0).ToDictionary(l => l.Row, l => l.ExistingWo);
 
         foreach (var (input, name) in new[] { (unassigned, "from-unassigned"), (assigned, "over-assigned") })
         {
             var dest = Path.Combine(dir.Path, name + ".xlsx");
-            var report = WoWorkbookWriter.Write(input, dest, new WoWritePlan(wos, colA, map.Col(NarrativeRole.WorkOrder)!, map.DataStartRow, lines));
+            var report = WoWorkbookWriter.Write(input, dest, new WoWritePlan(wos, colA, map.Col(NarrativeRole.WorkOrder)!, map.DataStartRow, lines,
+                ShopDrawingBudgetColumn: budget));
             Assert.Equal(wos.Count, report.BuilderRows);
             using var o = WoWorkbook.OpenRead(dest);
             using var t = WoWorkbook.OpenRead(assigned);
@@ -410,6 +415,11 @@ public class WoSetupTests
                     var col = truth.Columns[f];
                     var want = ts.Formula(tr, col);
                     if (want is null || FormulaRefs.HasRefError(want)) continue;
+                    if (name == "from-unassigned" && !Drafting.Contains(f))
+                    {
+                        Assert.False(os.HasContent(or, col), $"{col}{or} should be empty with no row to copy"); // no Material/Revenue/Install defaults
+                        continue;
+                    }
                     var got = os.Formula(or, col)!;
                     Assert.True(PointsAtOwnRow(got, or), $"{col}{or}: {got}");
                     if (!PointsAtOwnRow(want, tr)) { brokenInOriginal++; continue; } // a copy slip in the real file: the tool writes the right row
@@ -437,6 +447,9 @@ public class WoSetupTests
             if (name == "from-unassigned") AssertFidelity(input, dest);
         }
     }
+
+    private static readonly BuilderField[] Drafting =
+        [BuilderField.EngBudget, BuilderField.BudEngHours, BuilderField.General, BuilderField.Submittal, BuilderField.Redline];
 
     private static bool PointsAtOwnRow(string f, int row) =>
         FormulaRefs.Refs(f).All(t => t.RowAbs || t.Row == row || (t.Sheet is not null && t.Sheet != "Drafting WO Builder"));

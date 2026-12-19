@@ -21,6 +21,8 @@ public sealed class WoSetupSession
     public WoGroupingStyle Style { get; init; } = WoGroupingStyle.ByRoom;
     /// <summary>Null when Claude isn't available (no key): the panel hides the Suggest button.</summary>
     public Func<WoGroupingStyle, IReadOnlyList<WoSpec>, IReadOnlyDictionary<int, string>, CancellationToken, Task<WoSuggestion>>? Suggest { get; init; }
+    /// <summary>Null when Claude isn't available: the panel hides the Estimate hours button. Estimates the given WOs.</summary>
+    public Func<IReadOnlyList<WoSpec>, IReadOnlyDictionary<int, string>, CancellationToken, Task<WoEstimateResult>>? Estimate { get; init; }
     public Func<IReadOnlyList<WoSpec>, IReadOnlyDictionary<int, string>, WoValidation> Validate =>
         (wos, a) => WoSetupRules.Validate(Lines, wos, a);
 }
@@ -46,6 +48,8 @@ public sealed class WoSetupTool : ITool
     public const string GateId = "wo-assignment";
     public const string LinesTitle = "Scope lines";
     public const string WosTitle = "Work orders";
+    public const string BudgetQuestionId = "wo-setup.shop-drawing-budget";
+    public const string NoBudgetOption = "Leave Eng Budget empty";
     private const int MaxRounds = 6;
 
     private readonly IExcelService _excel;
@@ -60,7 +64,7 @@ public sealed class WoSetupTool : ITool
         _excel = excel;
         _claude = claude;
         _prompts = prompts ?? PromptRegistry.Default;
-        _adjHours = adjHours ?? LeaveAdjHoursBlank.Instance;
+        _adjHours = adjHours ?? AiScopeEstimate.Instance;
     }
 
     public ToolInfo Info { get; } = new(
@@ -104,6 +108,24 @@ public sealed class WoSetupTool : ITool
         catch (WoSetupException ex) { return Fail(ctx, ex.Message); }
         catch (IOException ex) { return Fail(ctx, "The narrative could not be opened: " + ex.Message); }
 
+        // The shop drawing budget column (Eng Budget source), by title. Only needed when no builder row has an Eng
+        // Budget formula to copy; then, if no title matches, the user picks it. The tool never picks one itself.
+        string? budgetCol = ShopDrawingBudgetColumn(map);
+        bool needsBudget;
+        try { needsBudget = WoWorkbookWriter.NeedsShopDrawingBudget(path); }
+        catch (WoSetupException ex) { return Fail(ctx, ex.Message); }
+        if (needsBudget && budgetCol is null)
+        {
+            var options = map.Titles.Where(kv => kv.Value.Trim().Length > 0).OrderBy(kv => NarrativeLayout.ColIndex(kv.Key))
+                .Select(kv => $"{kv.Key}: {kv.Value.Trim()}").Append(NoBudgetOption).ToList();
+            var pick = await ctx.Host.AskAsync(new Question(BudgetQuestionId,
+                "No narrative column is titled \"Submittals and Shop Drawings\". Which column holds the shop drawing budget for Eng Budget?",
+                options), ct).ConfigureAwait(false);
+            budgetCol = ParseColumn(pick);
+            ctx.Log.Gate(BudgetQuestionId, budgetCol ?? "none");
+            if (budgetCol is null) ctx.Log.Warning("wo-setup: no shop drawing budget column; Eng Budget is left empty on new rows.");
+        }
+
         var (wos, assignments) = Initial(lines, tpl);
         var session = new WoSetupSession
         {
@@ -116,6 +138,8 @@ public sealed class WoSetupTool : ITool
             DetectedLevels = WoSetupRules.FindLevels(lines, wos),
             Suggest = _claude is null ? null : (style, current, a, c) =>
                 WoSetupPrompts.SuggestAsync(_claude, _prompts, ctx.Log, lines, current, a, style, ctx.Progress, c),
+            Estimate = _claude is null ? null : (current, a, c) =>
+                WoSetupPrompts.EstimateAsync(_claude, _prompts, ctx.Log, lines, current, a, ctx.Progress, c),
         };
 
         ctx.Host.Progress("Waiting for the WO assignment...", 0.2);
@@ -135,7 +159,7 @@ public sealed class WoSetupTool : ITool
         ctx.Host.Progress("Building out the workbook...", 0.8);
         ctx.Progress.Working("Building out the workbook");
         var plan = new WoWritePlan(choice.WorkOrders, WoSetupRules.ColumnA(lines, choice.Assignments, choice.NumberHeadings),
-            map.Col(NarrativeRole.WorkOrder)!, map.DataStartRow, lines, _adjHours);
+            map.Col(NarrativeRole.WorkOrder)!, map.DataStartRow, lines, _adjHours, ShopDrawingBudgetColumn: budgetCol);
         var temp = Path.Combine(ctx.WorkFolder, Guid.NewGuid().ToString("N")[..8] + Path.GetExtension(path));
         WoWriteReport report;
         try { report = WoWorkbookWriter.Write(path, temp, plan); }
@@ -152,7 +176,9 @@ public sealed class WoSetupTool : ITool
         if (report.RefErrorsReplaced.Count > 0) summary += $" Replaced #REF! formulas in {string.Join(", ", report.RefErrorsReplaced)}.";
         if (report.RefErrorsRemaining.Count > 0) summary += $" #REF! is still in unused rows: {string.Join(", ", report.RefErrorsRemaining.Take(10))}.";
         if (report.Warnings.Count > 0) summary += " " + string.Join(" ", report.Warnings);
-        summary += " Adj Eng Hours is left for the engineer on new rows.";
+        int withHours = choice.WorkOrders.Count(w => w.AdjHours is not null);
+        summary += withHours == choice.WorkOrders.Count ? " Adj Eng Hours filled for every WO."
+            : $" Adj Eng Hours filled for {withHours} of {choice.WorkOrders.Count} WOs; the rest are left for the engineer.";
         ctx.Log.Complete();
         return new ToolOutcome(true, summary, [result]);
     }
@@ -163,7 +189,7 @@ public sealed class WoSetupTool : ITool
         var wos = new List<WoSpec>();
         foreach (var r in tpl.Rows)
             if (!wos.Any(w => w.Number.Equals(r.Number, StringComparison.OrdinalIgnoreCase)))
-                wos.Add(new WoSpec(r.Number, r.Description, r.Type, WoSetupRules.Parse(r.Number)?.Prefix == "F"));
+                wos.Add(new WoSpec(r.Number, r.Description, r.Type, WoSetupRules.Parse(r.Number)?.Prefix == "F", r.AdjHours));
         var a = new Dictionary<int, string>();
         foreach (var l in lines)
         {
@@ -179,6 +205,23 @@ public sealed class WoSetupTool : ITool
             if (l.NeedsAssignment) a[l.Row] = e;
         }
         return (wos, a);
+    }
+
+    /// <summary>The narrative column whose title names "Submittals and Shop Drawings" (AQ in today's template); null when none does.</summary>
+    public static string? ShopDrawingBudgetColumn(NarrativeColumnMap map)
+    {
+        static string Norm(string s) => System.Text.RegularExpressions.Regex.Replace(s.ToUpperInvariant(), "[^A-Z]", "");
+        var hits = map.Titles.Concat(map.Excluded.Select(e => KeyValuePair.Create(e.Column, e.Title)))
+            .Where(kv => Norm(kv.Value).Contains("SUBMITTALSANDSHOPDRAWINGS") || Norm(kv.Value).Contains("SUBMITTALSSHOPDRAWINGS"))
+            .Select(kv => kv.Key).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return hits.Count == 1 ? hits[0] : null;
+    }
+
+    /// <summary>"AQ: title" or "AQ" to "AQ"; anything else (including the leave-empty option) to null.</summary>
+    internal static string? ParseColumn(string? answer)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match((answer ?? "").Trim(), @"^([A-Za-z]{1,3})(\s*:|\s*$)");
+        return m.Success ? m.Groups[1].Value.ToUpperInvariant() : null;
     }
 
     // ------------------------------------------------------------------ fallback gate (hosts without the panel)
@@ -218,6 +261,7 @@ public sealed class WoSetupTool : ITool
         var woRows = wos.Select(w => new Dictionary<string, string>
         {
             ["Number"] = w.Number, ["Description"] = w.Description, ["Type"] = w.Type, ["Floor plan"] = w.FloorPlan ? "yes" : "",
+            [AdjHoursTitle] = w.AdjHours?.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) ?? "",
         }).ToList();
         var woFlags = new Dictionary<int, string>();
         if (check is not null)
@@ -230,9 +274,11 @@ public sealed class WoSetupTool : ITool
         [
             new ReviewTable { Title = LinesTitle, Columns = ["Row", "Section", "Description", "Area", "Scope code", "UoM", "WO"],
                 ReadOnlyColumns = ["Row", "Section", "Description", "Area", "Scope code", "UoM"], Rows = lineRows, Flags = flags },
-            new ReviewTable { Title = WosTitle, Columns = ["Number", "Description", "Type", "Floor plan"], Rows = woRows, Flags = woFlags },
+            new ReviewTable { Title = WosTitle, Columns = ["Number", "Description", "Type", "Floor plan", AdjHoursTitle], Rows = woRows, Flags = woFlags },
         ];
     }
+
+    public const string AdjHoursTitle = "Adj Eng Hours";
 
     public static (List<WoSpec> Wos, Dictionary<int, string> Assignments) FromTables(WoSetupSession s, IReadOnlyList<ReviewTable> tables)
     {
@@ -241,8 +287,10 @@ public sealed class WoSetupTool : ITool
         {
             var no = (r.GetValueOrDefault("Number") ?? "").Trim().ToUpperInvariant();
             if (no.Length == 0) continue;
+            double? hours = double.TryParse((r.GetValueOrDefault(AdjHoursTitle) ?? "").Trim(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var h) && h >= 0 ? h : null;
             wos.Add(new WoSpec(no, (r.GetValueOrDefault("Description") ?? "").Trim(), (r.GetValueOrDefault("Type") ?? "").Trim(),
-                (r.GetValueOrDefault("Floor plan") ?? "").Trim().Length > 0 || WoSetupRules.Parse(no)?.Prefix == "F"));
+                (r.GetValueOrDefault("Floor plan") ?? "").Trim().Length > 0 || WoSetupRules.Parse(no)?.Prefix == "F", hours));
         }
         var a = new Dictionary<int, string>();
         foreach (var r in tables.FirstOrDefault(t => t.Title == LinesTitle)?.Rows ?? [])
