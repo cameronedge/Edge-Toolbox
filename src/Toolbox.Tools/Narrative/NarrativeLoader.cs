@@ -69,6 +69,37 @@ public static class NarrativeLoader
         return (map, ins);
     }
 
+    /// <summary>
+    /// The narrative read with no Claude call and no question, for the scope check before a run: the standard layout,
+    /// a mapping the user already confirmed for these titles, or a map the titles place completely. Null when the
+    /// columns need a question (the run asks it then) or the file can't be read. The pricing guard runs as always, so
+    /// pricing columns are never requested.
+    /// </summary>
+    public static NarrativeReadResult? TryLoadLocal(IExcelService excel, string path, IProjectContext? project)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
+        var ext = Path.GetExtension(path);
+        if (!ext.Equals(".xlsx", StringComparison.OrdinalIgnoreCase) && !ext.Equals(".xlsm", StringComparison.OrdinalIgnoreCase)) return null;
+        try
+        {
+            var reader = new NarrativeReader(excel);
+            var ins = reader.Inspect(path);
+            var map = ins.Map;
+            if (ins.Undecided.Count > 0 && project is not null
+                && ReadSaved(Path.Combine(project.PathOf(FolderStandard.ToolboxData), MapFileName)).TryGetValue(map.HeaderHash, out var entry))
+            {
+                var (applied, refused) = NarrativeLayout.Apply(map with { Columns = new Dictionary<NarrativeRole, string>() }, ToChoices(entry.Columns));
+                if (refused.Count == 0) map = applied;
+            }
+            if (NarrativeLayout.Required.Any(r => map.Col(r) is null)) return null;
+            return Finish(reader, path, map, ins);
+        }
+        catch (Exception e) when (e is NarrativeLayoutException or IOException or InvalidDataException or KeyNotFoundException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     private static NarrativeReadResult Finish(NarrativeReader reader, string path, NarrativeColumnMap map, NarrativeInspection ins)
     {
         var res = reader.Read(path, map);

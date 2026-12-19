@@ -1,0 +1,53 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sets", "more", "general_notes", "extra_blocks", "reviewer_notes"],
+  "$defs": {
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["qty", "desc", "catalog", "finish", "mfr", "note"],
+      "properties": {
+        "qty": { "type": "string" },
+        "desc": { "type": "string", "minLength": 1 },
+        "catalog": { "type": "string" },
+        "finish": { "type": "string" },
+        "mfr": { "type": "string" },
+        "note": { "type": "string" }
+      }
+    }
+  },
+  "properties": {
+    "sets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "number", "subtitle", "sheet_tally", "items"],
+        "properties": {
+          "label": { "type": "string", "minLength": 1 },
+          "number": { "type": ["string", "null"] },
+          "subtitle": { "type": "string" },
+          "sheet_tally": { "type": ["integer", "null"] },
+          "items": { "type": "array", "items": { "$ref": "#/$defs/item" } }
+        }
+      }
+    },
+    "more": { "type": "boolean" },
+    "general_notes": { "type": "array", "items": { "type": "string" } },
+    "extra_blocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "subtitle", "items"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1 },
+          "subtitle": { "type": "string" },
+          "items": { "type": "array", "items": { "$ref": "#/$defs/item" } }
+        }
+      }
+    },
+    "reviewer_notes": { "type": "array", "items": { "type": "string" } }
+  }
+}

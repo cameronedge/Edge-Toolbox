@@ -8,6 +8,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" MinHeight="120" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -94,8 +95,108 @@
             </StackPanel>
         </Border>
 
+        <!-- Scope: what Edge carries, checked locally before Run; a confirmed scope cuts the run and the estimate -->
+        <Border Grid.Row="2" Style="{StaticResource Panel}" Margin="0,0,0,8" DataContext="{Binding Scope}"
+                Visibility="{Binding DataContext.HasScope, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource VisibleWhen}}"
+                IsEnabled="{Binding DataContext.IsRunning, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={x:Static local:Inverse.Bool}}">
+            <StackPanel>
+                <Border Style="{StaticResource PanelHeader}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <CheckBox Content="Use the saved scope" IsChecked="{Binding UseSaved}" VerticalAlignment="Center" Margin="0,0,12,0"
+                                      IsEnabled="{Binding IsConfirmed}" AutomationProperties.Name="Use the saved scope" />
+                            <Button Content="Check again" MinWidth="88" Margin="0,0,8,0" AutomationProperties.Name="Check the scope again"
+                                    Command="{Binding DataContext.RecheckScopeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                            <Button Content="Confirm" MinWidth="88" Command="{Binding ConfirmCommand}" Style="{DynamicResource AccentButtonStyle}"
+                                    IsEnabled="{Binding HasProposal}" AutomationProperties.Name="Confirm the scope" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Scope" Style="{StaticResource PanelHeaderText}" />
+                            <TextBlock Text="{Binding StatusText}" Style="{StaticResource Caption}" Margin="12,0,0,0" VerticalAlignment="Center"
+                                       AutomationProperties.Name="Scope status" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <StackPanel Margin="12,6,12,8" Visibility="{Binding HasProposal, Converter={StaticResource VisibleWhen}}">
+                    <ItemsControl ItemsSource="{Binding Notes}" Visibility="{Binding HasNotes, Converter={StaticResource VisibleWhen}}" Margin="0,0,0,4">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding Groups}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:ScopeGroupViewModel}">
+                                    <StackPanel Margin="0,2,0,6">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource Tb.TextBrush}" />
+                                            <TextBlock Text="{Binding CountText}" Style="{StaticResource Caption}" Margin="10,0,0,0" VerticalAlignment="Bottom" />
+                                        </StackPanel>
+                                        <ItemsControl ItemsSource="{Binding Items}" Margin="0,2,0,0">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate DataType="{x:Type vm:ScopeItemViewModel}">
+                                                    <CheckBox IsChecked="{Binding IsChecked}" MinWidth="96" Margin="0,0,6,0" ToolTip="{Binding Tooltip}"
+                                                              AutomationProperties.Name="{Binding Key}">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Key}" Foreground="{DynamicResource Tb.TextBrush}" />
+                                                            <TextBlock Text="{Binding SourceText}" FontSize="10" Margin="4,0,0,0" VerticalAlignment="Center"
+                                                                       Foreground="{DynamicResource Tb.SubtleTextBrush}" />
+                                                        </StackPanel>
+                                                    </CheckBox>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <StackPanel Margin="0,4,0,0" Visibility="{Binding HasNotInScope, Converter={StaticResource VisibleWhen}}">
+                        <TextBlock Text="On the schedule, not in scope" FontWeight="SemiBold" Foreground="{DynamicResource Tb.TextBrush}" />
+                        <ItemsControl ItemsSource="{Binding NotInScope}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                    <StackPanel Margin="0,4,0,0" Visibility="{Binding HasNotFound, Converter={StaticResource VisibleWhen}}">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="6" Height="6" Margin="0,0,6,0" Fill="{DynamicResource Tb.FlagBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="In scope, not found on the schedule" FontWeight="SemiBold" Foreground="{DynamicResource Tb.TextBrush}" />
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding NotFound}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Style="{StaticResource Caption}" TextWrapping="Wrap" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                    <DockPanel Margin="0,8,0,0">
+                        <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding KindOptions}" SelectedItem="{Binding NewItemKind}" MinWidth="120"
+                                  AutomationProperties.Name="Kind of item to add" />
+                        <Button DockPanel.Dock="Right" Content="Add" MinWidth="72" Margin="8,0,0,0" Command="{Binding AddItemCommand}"
+                                AutomationProperties.Name="Add to the scope" />
+                        <TextBox Text="{Binding NewItemText, UpdateSourceTrigger=PropertyChanged}" Margin="8,0,0,0" VerticalContentAlignment="Center"
+                                 ToolTip="Type door numbers, set numbers or tags, separated by commas" AutomationProperties.Name="Items to add" />
+                    </DockPanel>
+                    <TextBlock Text="{Binding Error}" Foreground="{DynamicResource Tb.ErrorBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
+                               Visibility="{Binding Error, Converter={StaticResource VisibleWhen}}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
         <!-- Run toolbar -->
-        <StackPanel Grid.Row="2" Margin="0,0,0,8">
+        <StackPanel Grid.Row="3" Margin="0,0,0,8">
             <Border Background="{DynamicResource Tb.FlagRowBrush}" BorderBrush="{DynamicResource Tb.FlagBrush}" BorderThickness="3,0,0,0"
                     CornerRadius="2" Padding="12,8" Margin="0,0,0,8"
                     Visibility="{Binding IsCadBlocked, Converter={StaticResource VisibleWhen}}">
@@ -127,6 +228,8 @@
                                 Visibility="{Binding HasEstimate, Converter={StaticResource VisibleWhen}}"
                                 ToolTip="{Binding EstimateTooltip}" ToolTipService.ShowDuration="60000">
                         <TextBlock Text="{Binding EstimateText}" Style="{StaticResource Caption}" AutomationProperties.Name="Estimated Claude cost" />
+                        <TextBlock Text="{Binding EstimateFullText}" Style="{StaticResource Caption}" Foreground="{DynamicResource Tb.SubtleTextBrush}"
+                                   Visibility="{Binding EstimateFullText, Converter={StaticResource VisibleWhen}}" />
                         <TextBlock Text="{Binding EstimateNote}" Style="{StaticResource Caption}" Foreground="{DynamicResource Tb.SubtleTextBrush}"
                                    TextWrapping="Wrap" MaxWidth="520"
                                    Visibility="{Binding EstimateNote, Converter={StaticResource VisibleWhen}}" />
@@ -137,7 +240,7 @@
         </StackPanel>
 
         <!-- Progress log -->
-        <Border Grid.Row="3" Style="{StaticResource Panel}" Margin="0,0,0,8">
+        <Border Grid.Row="4" Style="{StaticResource Panel}" Margin="0,0,0,8">
             <DockPanel>
                 <Border DockPanel.Dock="Top" Style="{StaticResource PanelHeader}">
                     <DockPanel>
@@ -225,7 +328,7 @@
         </Border>
 
         <!-- Result -->
-        <Border Grid.Row="4" Style="{StaticResource Panel}"
+        <Border Grid.Row="5" Style="{StaticResource Panel}"
                 Visibility="{Binding ResultSummary, Converter={StaticResource VisibleWhen}}">
             <StackPanel>
                 <Border Style="{StaticResource PanelHeader}">

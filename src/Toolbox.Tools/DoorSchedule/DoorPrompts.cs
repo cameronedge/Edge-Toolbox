@@ -162,6 +162,13 @@ public static class DoorPrompts
     /// </summary>
     public const string ExtractVersion = "3", HandingVersion = "2", ScopeVersion = "1";
 
+    /// <summary>Extraction with an allow-list (scoped runs): same tier, effort and schema as v3, which unscoped runs keep using.</summary>
+    public const string ScopedExtractVersion = "4";
+
+    /// <summary>The allow-list line a scoped extraction request carries.</summary>
+    public static string AllowList(IReadOnlyCollection<string> allow, string what) =>
+        $"ALLOW-LIST ({what} in Edge's scope, {allow.Count}): {string.Join(", ", allow.Order(Toolbox.Tools.Scope.KeyOrder.Instance))}";
+
     public static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
     /// <summary>
@@ -169,14 +176,15 @@ public static class DoorPrompts
     /// CacheParts the later parts read them from the prompt cache; only the closing "this answer" text changes.
     /// </summary>
     private static ClaudeRequest Tiles(string id, IReadOnlyList<(byte[] Png, string Label)> tiles, string sheetName, string sheetText,
-        string ask, PromptRegistry? registry)
+        string ask, PromptRegistry? registry, IReadOnlyCollection<string>? allow = null, string allowWhat = "")
     {
         if (tiles.Count == 0) throw new ArgumentException("At least one tile is required.", nameof(tiles));
-        // versions pinned: the tool's output is traced to the exact prompt text
-        var p = (registry ?? PromptRegistry.Default).Get(id, ExtractVersion);
+        // versions pinned: the tool's output is traced to the exact prompt text; no allow-list = v3, unchanged
+        var p = (registry ?? PromptRegistry.Default).Get(id, allow is null ? ExtractVersion : ScopedExtractVersion);
         var parts = new List<ClaudePart>();
         parts.AddRange(tiles.Select(t => (ClaudePart)new ImagePart(t.Png, t.Label)));
-        parts.Add(new TextPart($"These {tiles.Count} tiles cover sheet {sheetName}.\n\nVECTOR TEXT OF THE SHEET (may be garbled; the images win):\n{sheetText}\n\nTHIS ANSWER: {ask}"));
+        parts.Add(new TextPart($"These {tiles.Count} tiles cover sheet {sheetName}.\n\nVECTOR TEXT OF THE SHEET (may be garbled; the images win):\n{sheetText}\n\n" +
+                               (allow is null ? "" : AllowList(allow, allowWhat) + "\n\n") + $"THIS ANSWER: {ask}"));
         return p.ToRequest(parts);
     }
 
@@ -187,16 +195,17 @@ public static class DoorPrompts
 
     /// <summary>One part of the door schedule: at most <paramref name="limit"/> openings that are not in <paramref name="alreadyRead"/>.</summary>
     public static ClaudeRequest ExtractDoorSchedule(IReadOnlyList<(byte[] Png, string Label)> tiles, string sheetName, string sheetText,
-        IReadOnlyCollection<string> alreadyRead, int limit, PromptRegistry? registry = null) =>
+        IReadOnlyCollection<string> alreadyRead, int limit, PromptRegistry? registry = null, IReadOnlyCollection<string>? allow = null) =>
         Tiles(ExtractDoorsId, tiles, sheetName, sheetText,
-            $"Return at most {limit} openings. {AlreadyRead(alreadyRead, "openings")} Set more to true if openings remain after this answer.", registry);
+            $"Return at most {limit} {(allow is null ? "" : "allowed ")}openings. {AlreadyRead(alreadyRead, "openings")} Set more to true if " +
+            $"{(allow is null ? "" : "allowed ")}openings remain after this answer.", registry, allow, "door numbers");
 
     /// <summary>One part of the hardware sets: at most <paramref name="limit"/> set boxes that are not in <paramref name="alreadyRead"/>.</summary>
     public static ClaudeRequest ExtractHardwareSets(IReadOnlyList<(byte[] Png, string Label)> tiles, string sheetName, string sheetText,
-        IReadOnlyCollection<string> alreadyRead, int limit, PromptRegistry? registry = null) =>
+        IReadOnlyCollection<string> alreadyRead, int limit, PromptRegistry? registry = null, IReadOnlyCollection<string>? allow = null) =>
         Tiles(ExtractSetsId, tiles, sheetName, sheetText,
-            $"Return at most {limit} hardware set boxes with their tallies{(alreadyRead.Count == 0 ? ", plus the general hardware notes" : "")}. " +
-            $"{AlreadyRead(alreadyRead, "set boxes")} Set more to true if set boxes remain after this answer.", registry);
+            $"Return at most {limit} {(allow is null ? "" : "allowed ")}hardware set boxes with their tallies{(alreadyRead.Count == 0 ? ", plus the general hardware notes" : "")}. " +
+            $"{AlreadyRead(alreadyRead, "set boxes")} Set more to true if {(allow is null ? "" : "allowed ")}set boxes remain after this answer.", registry, allow, "hardware set numbers");
 
     public static ClaudeRequest ReadHanding(IReadOnlyList<(byte[] Png, string Label)> crops, IReadOnlyList<(string Door, string Location, string SecureSide)> doors,
         PromptRegistry? registry = null)

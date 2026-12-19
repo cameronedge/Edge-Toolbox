@@ -151,7 +151,10 @@ public sealed record CostEstimate(IReadOnlyList<CostStep> Steps)
     private static decimal Round(decimal v) => Math.Round(v, 2, MidpointRounding.AwayFromZero);
 
     /// <summary>"Estimated Claude cost: about $0.38–$0.72" (or "Rough estimate of Claude cost: ..." when a count is a guess).</summary>
-    public string Summary => (Rough ? "Rough estimate of Claude cost: about " : "Estimated Claude cost: about ") + Range(LowUsd, HighUsd);
+    public string Summary => (Scoped ? "Scoped: about " : Rough ? "Rough estimate of Claude cost: about " : "Estimated Claude cost: about ") + Range(LowUsd, HighUsd);
+
+    /// <summary>The run is cut to the confirmed scope (only the in-scope rows, sets and tags are read).</summary>
+    public bool Scoped { get; init; }
 
     /// <summary>One line per step, for the hover tooltip.</summary>
     public string Breakdown

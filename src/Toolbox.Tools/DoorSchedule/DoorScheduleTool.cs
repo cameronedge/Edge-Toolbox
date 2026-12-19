@@ -8,6 +8,7 @@ using Toolbox.Documents.Excel;
 using Toolbox.Tools.Materials;
 using Toolbox.Tools.Narrative;
 using Toolbox.Tools.Prompts;
+using Toolbox.Tools.Scope;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
 
@@ -89,6 +90,10 @@ public sealed partial class DoorScheduleTool(IClaudeClient claude, IPdfService p
         var sheets = await ChooseSheetsAsync(ctx, doc, ct);
         if (sheets is null) return Stop(ctx, "Stopped at the sheet check; nothing was written.", "sheets");
         var (schedulePages, planPages) = sheets.Value;
+        var scoped = ScopedRun.For(ctx, doc, schedulePages.Select(s => s.Page));
+        if (scoped is not null)
+            ctx.Log.Gate("scope", $"scoped run: {(scoped.Doors is null ? "every" : scoped.Doors.Count)} door(s) and " +
+                                  $"{(scoped.Sets is null ? "every" : scoped.Sets.Count)} set(s) in the confirmed scope");
 
         // ---- 2. extract ----
         var doorEx = new List<DoorScheduleExtraction>();
@@ -104,34 +109,58 @@ public sealed partial class DoorScheduleTool(IClaudeClient claude, IPdfService p
             // each schedule is tiled on its own area (crop) of the sheet; the vector text stays the whole sheet
             if (hasDoors)
             {
-                var tiles = await ScheduleTiler.RenderTilesAsync(doc, page, name, ScheduleTiler.AreaFor(doc, page, ScheduleArea.Doors), ct);
-                var m = new DoorPartMerger(name);
-                // a schedule with more tags than one part holds is read in parts from the start: cache the tiles
-                bool dense = DoorSheetFinder.TagLikeWords(doc, [page]).Count > DoorPartSize;
-                await ReadInPartsAsync(ctx, m, (read, limit) => DoorPrompts.ExtractDoorSchedule(tiles, name, text, read, limit, _prompts),
-                    "door schedule", "openings", name, DoorPartSize, MinDoorPart, dense, ct);
-                doorEx.Add(m.ToExtraction());
+                // scoped: only the in-scope rows + header (row bands), with the allow-list; else the whole schedule crop
+                var (areas, allow) = scoped?.DoorAreas(doc, page, name)
+                    ?? (new ScopedAreas([ScheduleTiler.AreaFor(doc, page, ScheduleArea.Doors)], false, "", []), null);
+                if (allow is not null)
+                    ctx.Log.Gate($"doors {name}", areas.Regions.Count == 0 ? "no in-scope doors on this sheet; not read"
+                        : (areas.Scoped ? "row bands: " : "whole schedule: ") + areas.Reason + $"; {allow.Count} allowed");
+                if (areas.Regions.Count > 0)
+                {
+                    var tiles = await ScheduleTiler.RenderAreasAsync(doc, page, name, areas.Regions, areas.Scoped, ct);
+                    var m = new DoorPartMerger(name);
+                    // a schedule with more tags than one part holds is read in parts from the start: cache the tiles
+                    bool dense = (allow?.Count ?? DoorSheetFinder.TagLikeWords(doc, [page]).Count) > DoorPartSize;
+                    await ReadInPartsAsync(ctx, m, (read, limit) => DoorPrompts.ExtractDoorSchedule(tiles, name, text, read, limit, _prompts, allow),
+                        "door schedule", "openings", name, DoorPartSize, MinDoorPart, dense, ct);
+                    doorEx.Add(m.ToExtraction());
+                }
             }
             if (hasSets)
             {
-                var tiles = await ScheduleTiler.RenderTilesAsync(doc, page, name, ScheduleTiler.AreaFor(doc, page, ScheduleArea.HardwareSets), ct);
-                var m = new SetPartMerger();
-                bool dense = SetHeadingRx().Matches(text).Count > SetPartSize;
-                await ReadInPartsAsync(ctx, m, (read, limit) => DoorPrompts.ExtractHardwareSets(tiles, name, text, read, limit, _prompts),
-                    "hardware sets", "set boxes", name, SetPartSize, MinSetPart, dense, ct);
-                setEx.Add(m.ToExtraction());
+                var (areas, allow) = scoped?.SetAreas(doc, page, name)
+                    ?? (new ScopedAreas([ScheduleTiler.AreaFor(doc, page, ScheduleArea.HardwareSets)], false, "", []), null);
+                if (allow is not null)
+                    ctx.Log.Gate($"sets {name}", areas.Regions.Count == 0 ? "no in-scope sets on this sheet; not read"
+                        : (areas.Scoped ? "set boxes: " : "whole schedule: ") + areas.Reason + $"; {allow.Count} allowed");
+                if (areas.Regions.Count > 0)
+                {
+                    var tiles = await ScheduleTiler.RenderAreasAsync(doc, page, name, areas.Regions, areas.Scoped, ct);
+                    var m = new SetPartMerger();
+                    bool dense = (allow?.Count ?? SetHeadingRx().Matches(text).Count) > SetPartSize;
+                    await ReadInPartsAsync(ctx, m, (read, limit) => DoorPrompts.ExtractHardwareSets(tiles, name, text, read, limit, _prompts, allow),
+                        "hardware sets", "set boxes", name, SetPartSize, MinSetPart, dense, ct);
+                    setEx.Add(m.ToExtraction());
+                }
             }
         }
         ctx.Progress.Report("Read the schedule sheets", schedulePages.Count, schedulePages.Count);
         var w = DoorScheduleLogic.Assemble(ctx.Project.Name, date, doorEx, setEx);
         foreach (var n in w.ReviewerNotes) ctx.Log.Warning("reader note: " + n);
+        // safety net: what the scope leaves out is listed on the "Out of scope" sheet, never dropped silently
+        var outOfScope = new List<OutOfScopeEntry>();
+        if (scoped is not null)
+        {
+            outOfScope.AddRange(OutOfScopeEntries(scoped));
+            outOfScope.AddRange(ApplyScope(w, scoped));
+        }
         if (w.Data.Doors.Count == 0) throw new InvalidOperationException("No doors were read from the chosen sheets.");
         ctx.Host.Progress($"Read {w.Data.Doors.Count} doors and {w.Data.Sets.Count} hardware sets.", 0.4);
 
         // ---- 3. scope + quiz ----
         ct.ThrowIfCancellationRequested();
         await AskNamedSetsAsync(ctx, w, ct);
-        var scope = await CrossCheckScopeAsync(ctx, w, ct);
+        var scope = await CrossCheckScopeAsync(ctx, w, scoped, ct);
         var mismatches = DoorScheduleLogic.TallyMismatches(w).Concat(scope.Mismatches).ToList();
         await AskAssembliesAsync(ctx, w, scope, ct);
         if (mismatches.Count > 0 || scope.AddedScope.Count > 0)
@@ -189,6 +218,7 @@ public sealed partial class DoorScheduleTool(IClaudeClient claude, IPdfService p
         DoorScheduleWriteResult written;
         using (var t = DoorScheduleTemplate.Open())
             written = new DoorScheduleWorkbookWriter().Write(t, data, temp);
+        ScopeNoteSheet.Append(temp, OutOfScope.Rows(outOfScope));
         foreach (var x in written.Warnings) ctx.Log.Warning(x);
         var problems = DoorScheduleWorkbookWriter.Verify(temp, out var checkedCount, out var evaluated);
         foreach (var p in problems) ctx.Log.Warning($"formula {p.Sheet}!{p.Cell}: {p.Problem} ({p.Formula})");
@@ -211,6 +241,12 @@ public sealed partial class DoorScheduleTool(IClaudeClient claude, IPdfService p
         if (written.Warnings.Count > 0) summary.Add($"{written.Warnings.Count} layout warning(s) (see the log).");
         if (mismatches.Count > 0)
             summary.Add("Scope mismatches:\n" + string.Join("\n", mismatches.Select((m, i) => $"{i + 1}. {m}")));
+        if (outOfScope.Count > 0)
+        {
+            int left = outOfScope.Count(e => e.Group == OutOfScope.NotInScopeGroup), notFound = outOfScope.Count - left;
+            summary.Add($"Scoped run: {left} item(s) on the schedule outside Edge's scope" +
+                        (notFound > 0 ? $" and {notFound} in-scope item(s) not found on the schedule" : "") + " are listed on the \"Out of scope\" sheet.");
+        }
         return new ToolOutcome(true, string.Join("\n", summary), [result]);
     }
 
@@ -383,8 +419,16 @@ public sealed partial class DoorScheduleTool(IClaudeClient claude, IPdfService p
         }
     }
 
-    private async Task<ScopeCheck> CrossCheckScopeAsync(ToolRunContext ctx, DoorWorking w, CancellationToken ct)
+    private async Task<ScopeCheck> CrossCheckScopeAsync(ToolRunContext ctx, DoorWorking w, ScopedRun? scoped, CancellationToken ct)
     {
+        ctx.Inputs.TryGetValue(InputScope, out var scopePath);
+        if (scoped is not null && !ScopeNeedsReading(scopePath))
+        {
+            // the confirmed scope already says which openings and sets are Edge's: compare locally, no Claude call
+            var local = LocalScopeCheck(w, scoped.Scope);
+            ctx.Log.Gate("scope", $"checked locally against the confirmed scope ({local.Mismatches.Count} mismatches); doors.cross-check-scope not called");
+            return local;
+        }
         if (!ctx.Inputs.TryGetValue(InputScope, out var path) || string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
             ctx.Log.Gate("scope", "no scope input; only the sheet tallies are checked");

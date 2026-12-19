@@ -206,6 +206,58 @@ public static class ScheduleTiler
         return layout.Select(t => (Math.Max(1, (int)Math.Round(t.Box.W * scale)), Math.Max(1, (int)Math.Round(t.Box.H * scale)))).ToList();
     }
 
+    /// <summary>
+    /// The tiles of several areas of one sheet (a scoped read: row bands or set boxes), at one shared scale that drops
+    /// only if all of them together need over <see cref="MaxTiles"/> tiles.
+    /// </summary>
+    public static (IReadOnlyList<(RectPt Box, int Band, int Row, int Col)> Layout, double Scale) PlanAreas(IPdfDocument doc, int page, IReadOnlyList<RectPt> areas)
+    {
+        var (pw, _) = doc.PageSize(page);
+        double scale = HiResWidth / pw;
+        List<(RectPt, int, int, int)> Build(double s) =>
+            areas.SelectMany((a, b) => Layout(a, s).Select(t => (t.Box, b + 1, t.Row, t.Col))).ToList();
+        var layout = Build(scale);
+        while (layout.Count > MaxTiles && scale > 1.0)
+        {
+            scale *= 0.85;
+            layout = Build(scale);
+        }
+        return (layout, scale);
+    }
+
+    /// <summary>The pixel sizes <see cref="PlanAreas"/> renders (one area = the same as <see cref="PixelSizes"/>).</summary>
+    public static IReadOnlyList<(int W, int H)> PixelSizes(IPdfDocument doc, int page, IReadOnlyList<RectPt> areas)
+    {
+        if (areas.Count == 1) return PixelSizes(doc, page, areas[0]);
+        if (Scope.BandStack.Stackable(areas)) return Scope.BandStack.PixelSizes(doc, page, areas);
+        var (layout, scale) = PlanAreas(doc, page, areas);
+        return layout.Select(t => (Math.Max(1, (int)Math.Round(t.Box.W * scale)), Math.Max(1, (int)Math.Round(t.Box.H * scale)))).ToList();
+    }
+
+    /// <summary>
+    /// Renders the tiles of the areas of a scoped read: row bands stacked into one strip (see <see cref="Scope.BandStack"/>), other areas tiled each, labelled "band N". One area that is the whole schedule renders
+    /// exactly as <see cref="RenderTilesAsync"/> does.
+    /// </summary>
+    public static async Task<IReadOnlyList<(byte[] Png, string Label)>> RenderAreasAsync(IPdfDocument doc, int page, string sheetName,
+        IReadOnlyList<RectPt> areas, bool scoped, CancellationToken ct = default)
+    {
+        if (!scoped || areas.Count == 0) return await RenderTilesAsync(doc, page, sheetName, areas.Count > 0 ? areas[0] : null, ct).ConfigureAwait(false);
+        if (Scope.BandStack.Stackable(areas))
+        {
+            try { return await Scope.BandStack.RenderAsync(doc, page, sheetName, areas, ct).ConfigureAwait(false); }
+            catch (Exception e) when (e is not OperationCanceledException) { /* a render the codecs can't decode: send the bands as they are */ }
+        }
+        var (layout, scale) = PlanAreas(doc, page, areas);
+        var tiles = new List<(byte[], string)>();
+        foreach (var (box, band, row, col) in layout)
+        {
+            ct.ThrowIfCancellationRequested();
+            var png = await doc.RenderPngAsync(page, Math.Max(1, (int)Math.Round(box.W * scale)), box, ct).ConfigureAwait(false);
+            tiles.Add((png, $"sheet {sheetName} band {band} tile r{row} c{col}"));
+        }
+        return tiles;
+    }
+
     /// <summary>The area to tile for a schedule: its crop where the vector text shows it, else the table region.</summary>
     public static RectPt AreaFor(IPdfDocument doc, int page, ScheduleArea area) => ScheduleCrop.Find(doc, page, area).Region;
 

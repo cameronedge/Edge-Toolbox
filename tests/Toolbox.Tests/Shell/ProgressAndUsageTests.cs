@@ -542,6 +542,47 @@ public class ProgressUsageViewModelTests
     }
 
     [Fact]
+    public async Task The_scope_panel_confirms_the_scope_and_the_estimate_and_run_use_it()
+    {
+        using var rig = new Rig();
+        var tool = new Toolbox.Tests.Scoping.FakeScopedTool();
+        var page = await rig.PageAsync(tool);
+        Assert.True(page.HasScope);
+        await page.ScopeReadyAsync();
+        await page.EstimateReadyAsync();
+        var scope = page.Scope!;
+        Assert.True(scope.HasProposal);
+        Assert.Equal("Estimated Claude cost: about $1.60–$3.00", page.EstimateText);
+        Assert.Null(page.EstimateFullText);
+
+        await scope.ConfirmCommand.ExecuteAsync(null);
+        await page.EstimateReadyAsync();
+        Assert.True(File.Exists(Toolbox.Tools.Scope.ScopeStore.PathFor(rig.Project)));
+        Assert.Equal("Scoped: about $0.40–$0.75", page.EstimateText);
+        Assert.Equal("Whole schedule: about $1.60–$3.00", page.EstimateFullText);
+        Assert.DoesNotContain("(", page.EstimateText);
+
+        await page.RunCommand.ExecuteAsync(null);
+        Assert.Equal(Toolbox.Tools.Scope.ScopeOptions.UseSaved, tool.LastRunOptions![Toolbox.Tools.Scope.ScopeOptions.Key]);
+
+        // unticking "use the saved scope" goes back to the whole schedule
+        scope.UseSaved = false;
+        await page.EstimateReadyAsync();
+        Assert.Equal("Estimated Claude cost: about $1.60–$3.00", page.EstimateText);
+        await page.RunCommand.ExecuteAsync(null);
+        Assert.False(tool.LastRunOptions!.ContainsKey(Toolbox.Tools.Scope.ScopeOptions.Key));
+    }
+
+    [Fact]
+    public async Task A_tool_without_scope_has_no_scope_panel()
+    {
+        using var rig = new Rig();
+        var page = await rig.PageAsync(new FakeEstimatingTool(new NoClaude(), 1.00m));
+        Assert.False(page.HasScope);
+        Assert.Null(page.Scope);
+    }
+
+    [Fact]
     public void Meter_without_budget()
     {
         using var rig = new Rig();

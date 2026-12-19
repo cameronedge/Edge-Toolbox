@@ -3,6 +3,7 @@ using Toolbox.Claude;
 using Toolbox.Documents;
 using Toolbox.Tools.Materials;
 using Toolbox.Tools.Narrative;
+using Toolbox.Tools.Scope;
 
 namespace Toolbox.Tools.DoorSchedule;
 
@@ -47,36 +48,50 @@ public sealed partial class DoorScheduleTool : ICostEstimator
 
         var doorSteps = new List<CostStep>();
         var setSteps = new List<CostStep>();
-        var doorPrompt = _prompts.Get(DoorPrompts.ExtractDoorsId, DoorPrompts.ExtractVersion);
-        var setPrompt = _prompts.Get(DoorPrompts.ExtractSetsId, DoorPrompts.ExtractVersion);
+        // scoped (a confirmed scope.json and the panel's "use the saved scope"): only the in-scope rows and set boxes
+        var scoped = ScopedRun.For(ctx, doc, used);
+        var version = scoped is null ? DoorPrompts.ExtractVersion : DoorPrompts.ScopedExtractVersion;
+        var doorPrompt = _prompts.Get(DoorPrompts.ExtractDoorsId, version);
+        var setPrompt = _prompts.Get(DoorPrompts.ExtractSetsId, version);
         foreach (var page in used)
         {
             ct.ThrowIfCancellationRequested();
             var text = SheetText(doc, page);
             var (hasDoors, hasSets) = SheetHolds(text);
+            var sheet = doc.SheetNumber(page) is { Length: > 0 } sn ? sn : $"p{page + 1}";
             if (hasDoors)
             {
-                int tags = DoorSheetFinder.TagLikeWords(doc, [page]).Count;
-                int parts = Math.Max(1, (int)Math.Ceiling(tags / (double)DoorPartSize));
-                doorSteps.Add(PromptCost.Step(doorPrompt, modelFor, "Door schedule", parts, text.Length + 300,
-                    ScheduleTiler.PixelSizes(doc, page, ScheduleTiler.AreaFor(doc, page, ScheduleArea.Doors)),
-                    rough: guess, cachedImages: parts > 1));
+                var (areas, allow) = scoped?.DoorAreas(doc, page, sheet)
+                    ?? (new ScopedAreas([ScheduleTiler.AreaFor(doc, page, ScheduleArea.Doors)], false, "", []), null);
+                if (areas.Regions.Count > 0)
+                {
+                    int tags = allow?.Count ?? DoorSheetFinder.TagLikeWords(doc, [page]).Count;
+                    int parts = Math.Max(1, (int)Math.Ceiling(tags / (double)DoorPartSize));
+                    doorSteps.Add(PromptCost.Step(doorPrompt, modelFor, "Door schedule", parts, text.Length + 300 + (allow?.Count ?? 0) * 6,
+                        ScheduleTiler.PixelSizes(doc, page, areas.Regions), rough: guess, cachedImages: parts > 1));
+                }
             }
             if (hasSets)
             {
-                int sets = SetHeadingRx().Matches(text).Count;
-                int parts = Math.Max(1, (int)Math.Ceiling(sets / (double)SetPartSize));
-                setSteps.Add(PromptCost.Step(setPrompt, modelFor, "Hardware sets", parts, text.Length + 300,
-                    ScheduleTiler.PixelSizes(doc, page, ScheduleTiler.AreaFor(doc, page, ScheduleArea.HardwareSets)),
-                    rough: guess, cachedImages: parts > 1));
+                var (areas, allow) = scoped?.SetAreas(doc, page, sheet)
+                    ?? (new ScopedAreas([ScheduleTiler.AreaFor(doc, page, ScheduleArea.HardwareSets)], false, "", []), null);
+                if (areas.Regions.Count > 0)
+                {
+                    int sets = allow?.Count ?? SetHeadingRx().Matches(text).Count;
+                    int parts = Math.Max(1, (int)Math.Ceiling(sets / (double)SetPartSize));
+                    setSteps.Add(PromptCost.Step(setPrompt, modelFor, "Hardware sets", parts, text.Length + 300,
+                        ScheduleTiler.PixelSizes(doc, page, areas.Regions), rough: guess, cachedImages: parts > 1));
+                }
             }
         }
         if (doorSteps.Count > 0) steps.Add(PromptCost.Sum("Door schedule", "reading the door schedule", doorSteps, "drawing sections"));
         if (setSteps.Count > 0) steps.Add(PromptCost.Sum("Hardware sets", "reading the hardware sets", setSteps, "drawing sections"));
 
         // scope cross-check
-        int doors = Math.Max(1, DoorSheetFinder.TagLikeWords(doc, used).Count);
-        if (ctx.Inputs.TryGetValue(InputScope, out var scope) && !string.IsNullOrWhiteSpace(scope) && File.Exists(scope))
+        int doors = Math.Max(1, scoped?.Doors?.Count ?? DoorSheetFinder.TagLikeWords(doc, used).Count);
+        // a scoped run checks text scope lines locally (no call); images still need reading
+        if (ctx.Inputs.TryGetValue(InputScope, out var scope) && !string.IsNullOrWhiteSpace(scope) && File.Exists(scope)
+            && (scoped is null || ScopeNeedsReading(scope)))
         {
             var images = new List<(int W, int H)>();
             long chars = ScopeSummaryBaseChars + doors * ScopeSummaryCharsPerDoor;
@@ -117,7 +132,7 @@ public sealed partial class DoorScheduleTool : ICostEstimator
             steps.Add(PromptCost.Step(_prompts.Get(DoorPrompts.HandingId, DoorPrompts.HandingVersion), modelFor, "Door handing", batches,
                 HandingBatch * 60, crop, rough: true, focus: "reading door handing from the plans", imageUnit: "plan crops"));
         }
-        return new CostEstimate(steps);
+        return new CostEstimate(steps) { Scoped = scoped is not null };
     }, ct);
 
     private static (int W, int H) PngSize(byte[] png) =>
