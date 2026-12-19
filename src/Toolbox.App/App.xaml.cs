@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
@@ -79,7 +79,7 @@ public partial class App : Application
     {
         WriteCrash(e.Exception);
         MessageBox.Show(MainWindow, "Something went wrong:\n\n" + e.Exception.Message +
-            "\n\nDetails were saved to %LOCALAPPDATA%\\EdgeToolbox\\logs\\crash.log.", "Toolbox",
+            "\n\nDetails were saved to %LOCALAPPDATA%\\EdgeToolbox\\logs\\crash.log.", Brand.Name,
             MessageBoxButton.OK, MessageBoxImage.Error);
         e.Handled = true;
     }

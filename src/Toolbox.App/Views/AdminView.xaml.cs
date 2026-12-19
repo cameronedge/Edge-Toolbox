@@ -14,7 +14,7 @@ public partial class AdminView : UserControl
     {
         if ((sender as FrameworkElement)?.DataContext is not FlagsSectionViewModel vm) return;
         try { vm.SetToken(TokenBox.Password); }
-        catch (Exception ex) { MessageBox.Show(Window.GetWindow(this), "The token couldn't be saved: " + ex.Message, "Toolbox"); }
+        catch (Exception ex) { MessageBox.Show(Window.GetWindow(this), "The token couldn't be saved: " + ex.Message, Brand.Name); }
         finally { TokenBox.Clear(); }
     }
 }

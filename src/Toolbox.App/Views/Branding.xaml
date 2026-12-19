@@ -1,0 +1,42 @@
+<!--
+  Edge Kit mark (docs\branding\logo-concepts.html, concept 1; source SVGs in Assets\Branding). 64-unit viewBox:
+  blue-gray toolbox body, handle, divider and latch, with an amber cut corner at the top right.
+  Palette.Light/Dark.xaml wrap these drawings as Tb.LogoImage (follows the theme) and Tb.ChromeLogoImage (the slate band).
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <RectangleGeometry x:Key="EdgeKit.Bounds" Rect="0,0,64,64" />
+    <RectangleGeometry x:Key="EdgeKit.Body" Rect="6,20,52,36" RadiusX="5" RadiusY="5" />
+    <PathGeometry x:Key="EdgeKit.Handle" Figures="M22 20v-6a4 4 0 0 1 4-4h12a4 4 0 0 1 4 4v6" />
+    <LineGeometry x:Key="EdgeKit.Divider" StartPoint="6,32" EndPoint="58,32" />
+    <PathGeometry x:Key="EdgeKit.Corner" Figures="M40 20 58 20 58 38Z" />
+    <RectangleGeometry x:Key="EdgeKit.Latch" Rect="27,28,10,8" RadiusX="1.5" RadiusY="1.5" />
+
+    <!-- On light surfaces -->
+    <DrawingGroup x:Key="EdgeKit.LightDrawing">
+        <GeometryDrawing Brush="Transparent" Geometry="{StaticResource EdgeKit.Bounds}" />
+        <GeometryDrawing Brush="#4A6278" Geometry="{StaticResource EdgeKit.Body}" />
+        <GeometryDrawing Geometry="{StaticResource EdgeKit.Handle}">
+            <GeometryDrawing.Pen><Pen Brush="#4A6278" Thickness="5" /></GeometryDrawing.Pen>
+        </GeometryDrawing>
+        <GeometryDrawing Geometry="{StaticResource EdgeKit.Divider}">
+            <GeometryDrawing.Pen><Pen Brush="#FFFFFF" Thickness="3" /></GeometryDrawing.Pen>
+        </GeometryDrawing>
+        <GeometryDrawing Brush="#D9A441" Geometry="{StaticResource EdgeKit.Corner}" />
+        <GeometryDrawing Brush="#FFFFFF" Geometry="{StaticResource EdgeKit.Latch}" />
+    </DrawingGroup>
+
+    <!-- On dark surfaces -->
+    <DrawingGroup x:Key="EdgeKit.DarkDrawing">
+        <GeometryDrawing Brush="Transparent" Geometry="{StaticResource EdgeKit.Bounds}" />
+        <GeometryDrawing Brush="#7FA6C9" Geometry="{StaticResource EdgeKit.Body}" />
+        <GeometryDrawing Geometry="{StaticResource EdgeKit.Handle}">
+            <GeometryDrawing.Pen><Pen Brush="#7FA6C9" Thickness="5" /></GeometryDrawing.Pen>
+        </GeometryDrawing>
+        <GeometryDrawing Geometry="{StaticResource EdgeKit.Divider}">
+            <GeometryDrawing.Pen><Pen Brush="#1B222B" Thickness="3" /></GeometryDrawing.Pen>
+        </GeometryDrawing>
+        <GeometryDrawing Brush="#D9A441" Geometry="{StaticResource EdgeKit.Corner}" />
+        <GeometryDrawing Brush="#1B222B" Geometry="{StaticResource EdgeKit.Latch}" />
+    </DrawingGroup>
+</ResourceDictionary>

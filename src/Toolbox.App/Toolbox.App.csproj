@@ -8,6 +8,8 @@
     <AssemblyName>Toolbox</AssemblyName>
     <RootNamespace>Toolbox.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Edge Kit mark (display-only branding; see Brand.cs). Also the window icon, as a Resource below. -->
+    <ApplicationIcon>Assets\Branding\EdgeKit.ico</ApplicationIcon>
     <!-- Program.Main runs Velopack's install/update hooks before WPF starts. -->
     <StartupObject>Toolbox.App.Program</StartupObject>
     <!-- WPF0001: Fluent ThemeMode API is marked experimental. -->
@@ -18,6 +20,10 @@
     <InternalsVisibleTo Include="Toolbox.Tests" />
     <!-- UseWPF drops the implicit System.IO using. -->
     <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\Branding\EdgeKit.ico" />
   </ItemGroup>
 
   <ItemGroup>

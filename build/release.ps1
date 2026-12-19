@@ -105,7 +105,8 @@ if (Test-Path (Join-Path $feed "releases.$Channel.json")) {
     Run dotnet @('vpk', 'download', 'local', '--path', $feed, '--channel', $Channel, '--outputDir', $staging, '--skip-updates')
 }
 Run dotnet @('vpk', 'pack', '--packId', $PackId, '--packVersion', $Version, '--packDir', $publish, '--mainExe', 'Toolbox.exe',
-    '--packTitle', 'Toolbox', '--packAuthors', 'Edge', '--channel', $Channel, '--outputDir', $staging,
+    '--packTitle', 'Edge Kit', '--packAuthors', 'Edge',
+    '--icon', (Join-Path $repo 'src\Toolbox.App\Assets\Branding\EdgeKit.ico'), '--channel', $Channel, '--outputDir', $staging,
     '--releaseNotes', $notesPath, '--shortcuts', 'StartMenuRoot', '--skip-updates')
 
 # ---- 6. Copy into the feed ----
