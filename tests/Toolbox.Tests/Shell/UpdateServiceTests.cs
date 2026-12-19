@@ -191,7 +191,7 @@ public class UpdateServiceTests
         Assert.Equal("", vm.UpdateText);
 
         vm.ShowWhatsNew("0.3.1", "- Faster review");
-        Assert.Equal("What's new in Toolbox 0.3.1", vm.WhatsNewTitle);
+        Assert.Equal("What's new in Edge Kit 0.3.1", vm.WhatsNewTitle);
         Assert.Equal("- Faster review", vm.WhatsNewText);
         vm.DismissWhatsNewCommand.Execute(null);
         Assert.Equal("", vm.WhatsNewText);

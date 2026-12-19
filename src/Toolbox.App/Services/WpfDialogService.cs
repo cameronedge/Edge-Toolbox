@@ -20,7 +20,7 @@ public sealed class WpfDialogService(ISettingsStore store, IKeyStore keys, IAdmi
     internal static void EnsureInteractive(string what)
     {
         if (Application.Current is null)
-            throw new InvalidOperationException($"No interactive UI (no running Toolbox app): can't show {what}.");
+            throw new InvalidOperationException($"No interactive UI (no running {Brand.Name} app): can't show {what}.");
     }
 
     public Task<string> AskAsync(Question question, CancellationToken ct)

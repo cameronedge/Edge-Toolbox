@@ -213,7 +213,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void ShowWhatsNew(string version, string notes)
     {
-        WhatsNewTitle = $"What's new in Toolbox {version}";
+        WhatsNewTitle = $"What's new in {Brand.Name} {version}";
         WhatsNewText = notes;
     }
 
@@ -270,7 +270,7 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception e)
         {
             _shell.Dialogs.ShowMessage("Update", "The update couldn't be applied now: " + e.Message +
-                "\n\nIt will be applied the next time Toolbox starts.");
+                "\n\nIt will be applied the next time " + Brand.Name + " starts.");
         }
     }
 

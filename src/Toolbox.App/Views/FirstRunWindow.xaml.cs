@@ -22,7 +22,7 @@ public partial class FirstRunWindow : Window
     {
         if (KeyBox.SecurePassword.Length == 0) return true;
         try { Vm.EnterKey(KeyBox.Password); return true; }
-        catch (Exception ex) { MessageBox.Show(this, "The key couldn't be saved: " + ex.Message, "Set up Toolbox"); return false; }
+        catch (Exception ex) { MessageBox.Show(this, "The key couldn't be saved: " + ex.Message, "Set up " + Brand.Name); return false; }
         finally { KeyBox.Clear(); }
     }
 

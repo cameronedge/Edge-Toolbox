@@ -3,13 +3,17 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:core="clr-namespace:Toolbox.Core;assembly=Toolbox.Core"
         xmlns:v="clr-namespace:Toolbox.App.Views"
-        Title="Set up Toolbox" Width="620" Height="520" ResizeMode="NoResize"
+        Title="Set up Edge Kit" Icon="/Toolbox;component/Assets/Branding/EdgeKit.ico" Width="620" Height="520" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" UseLayoutRounding="True"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" Background="{DynamicResource Tb.WindowBrush}">
     <DockPanel Margin="24,20">
         <!-- Header -->
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
-            <TextBlock Text="Welcome to Toolbox" Style="{StaticResource PageTitle}" />
+            <StackPanel Orientation="Horizontal">
+                <Image Source="{DynamicResource Tb.LogoImage}" Width="32" Height="32" Margin="0,0,10,0" VerticalAlignment="Center"
+                       AutomationProperties.Name="Edge Kit logo" />
+                <TextBlock Text="Welcome to Edge Kit" Style="{StaticResource PageTitle}" VerticalAlignment="Center" />
+            </StackPanel>
             <TextBlock Style="{StaticResource Secondary}">
                 <Run Text="{Binding StepNumber, Mode=OneWay}" /><Run Text=": " /><Run Text="{Binding StepTitle, Mode=OneWay}" />
             </TextBlock>

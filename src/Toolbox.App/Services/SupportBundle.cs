@@ -45,7 +45,7 @@ public static partial class SupportBundle
             Add(zip, "settings.json", ScrubSettings(settingsText));
 
             var sb = new StringBuilder();
-            sb.AppendLine($"Toolbox {AppPaths.AppVersion}  {DateTime.Now:yyyy-MM-dd HH:mm}");
+            sb.AppendLine($"{Brand.Name} {AppPaths.AppVersion}  {DateTime.Now:yyyy-MM-dd HH:mm}");
             sb.AppendLine($"OS: {Environment.OSVersion}  .NET {Environment.Version}  64-bit: {Environment.Is64BitProcess}");
             sb.AppendLine();
             foreach (var d in diagnostics) sb.AppendLine($"[{(d.Ok ? "PASS" : "FAIL")}] {d.Check}: {KeyShaped().Replace(d.Detail, "[key]")}");

@@ -17,6 +17,12 @@ Users install once with Setup.exe. Every later version reaches them by itself: n
 - **Channels:** each user picks **beta** or **stable** in Settings. Moving from beta to stable waits for the next stable version, so nobody is downgraded.
 - **Why a folder and not GitHub for users:** the repo is private, so a GitHub feed would need a GitHub token stored on every PC. The Z: folder needs nothing on the user's side. GitHub still holds the code and the version tags.
 
+## Product name (display only)
+
+The app shows itself as **Edge Kit** (window title, header, first-run wizard, What's new, Start menu shortcut and installer, via `Brand.Name` in `src\Toolbox.App\Brand.cs` and `--packTitle` in `release.ps1`). The icon is `src\Toolbox.App\Assets\Branding\EdgeKit.ico` (exe, windows, `vpk pack --icon`).
+
+The name is display-only. These keep the old names so updates and settings keep working; don't rename them: the assembly `Toolbox.exe`, the Velopack packId `EdgeToolbox.App` (and so the install folder), `%LOCALAPPDATA%\EdgeToolbox`, the Credential Manager target, the project data folder `_Toolbox` and the `Toolbox Admin` company folder. PCs that installed before the rename may keep a Start menu shortcut named Toolbox until they reinstall.
+
 ## Versions
 
 SemVer. A beta is `x.y.z-beta.n` (0.4.0-beta.1, 0.4.0-beta.2, …), built from `dev` (or `beta`). A stable is `x.y.z` (0.4.0), built from `main`. Bump the patch for fixes and the minor for new tools. `0.4.0` is newer than any `0.4.0-beta.n`.

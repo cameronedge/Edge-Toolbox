@@ -1,6 +1,12 @@
 <!-- Toolbox palette (Dark). Swapped by ThemeService; also overrides the Fluent accent with a blue-gray. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Branding.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+    <!-- Edge Kit mark: Tb.LogoImage follows the theme; Tb.ChromeLogoImage sits on the slate band (dark in both themes). -->
+    <DrawingImage x:Key="Tb.LogoImage" Drawing="{StaticResource EdgeKit.DarkDrawing}" />
+    <DrawingImage x:Key="Tb.ChromeLogoImage" Drawing="{StaticResource EdgeKit.DarkDrawing}" />
     <!-- Chrome: the slate band behind the title bar and the department tabs, and the status bar -->
     <SolidColorBrush x:Key="Tb.ChromeBrush" Color="#161B22" />
     <SolidColorBrush x:Key="Tb.ChromeHoverBrush" Color="#252D37" />
