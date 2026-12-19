@@ -4,6 +4,7 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Toolbox.App.Services;
+using Toolbox.Claude;
 using Toolbox.Core;
 using Toolbox.Tools;
 
@@ -106,6 +107,7 @@ public sealed partial class ToolPageViewModel : ObservableObject
             Inputs.FirstOrDefault(i => !i.IsSatisfied) is { } missing ? $"Choose: {missing.Spec.Label}." :
             null;
         RunCommand.NotifyCanExecuteChanged();
+        RefreshEstimate();
     }
 
     private bool CanRun() => !IsRunning && RunBlockedReason is null;
@@ -116,18 +118,80 @@ public sealed partial class ToolPageViewModel : ObservableObject
     /// <summary>True when the tool calls Claude (asks first when the user is over their monthly budget).</summary>
     public bool UsesClaude => ToolClaudeUse.UsesClaude(Tool);
 
+    // ------------------------------------------------------------------ cost estimate (local, before Run)
+
+    private int _estimateVersion;
+    private Task _estimateTask = Task.CompletedTask;
+
+    /// <summary>The tool's Claude cost estimate for the chosen documents, or null (no estimate for this tool / inputs).</summary>
+    [ObservableProperty] public partial CostEstimate? Estimate { get; private set; }
+    /// <summary>"Estimated Claude cost: about $X–$Y" (empty when there is no estimate).</summary>
+    [ObservableProperty] public partial string EstimateText { get; private set; } = "";
+    /// <summary>Hover text: the per-step breakdown (model, images, calls).</summary>
+    [ObservableProperty] public partial string? EstimateTooltip { get; private set; }
+    /// <summary>The step that is most of the cost, when one is ("Most of this is reading the finish schedule: ...").</summary>
+    [ObservableProperty] public partial string? EstimateNote { get; private set; }
+    public bool HasEstimate => EstimateText.Length > 0;
+    partial void OnEstimateTextChanged(string value) => OnPropertyChanged(nameof(HasEstimate));
+
+    /// <summary>Recomputes the estimate in the background (inputs or project changed). Never calls Claude.</summary>
+    private void RefreshEstimate()
+    {
+        int version = ++_estimateVersion;
+        if (Tool is not ICostEstimator || RunBlockedReason is not null)
+        {
+            ShowEstimate(null);
+            _estimateTask = Task.CompletedTask;
+            return;
+        }
+        var ctx = new CostEstimateContext
+        {
+            Project = Project,
+            Inputs = Inputs.Where(i => i.HasPath).ToDictionary(i => i.Spec.Key, i => i.Path!),
+        };
+        _estimateTask = ComputeAsync();
+
+        async Task ComputeAsync()
+        {
+            CostEstimate? est;
+            try { est = await Task.Run(() => ToolCostEstimates.EstimateAsync(Tool, ctx)).ConfigureAwait(false); }
+            catch (Exception) { est = null; }
+            UiPost.Post(() => { if (version == _estimateVersion) ShowEstimate(est); });
+        }
+    }
+
+    /// <summary>Waits for the estimate being computed (Run asks with the estimate for the current inputs).</summary>
+    internal async Task EstimateReadyAsync()
+    {
+        try { await _estimateTask.ConfigureAwait(true); } catch (Exception) { /* no estimate */ }
+    }
+
+    private void ShowEstimate(CostEstimate? est)
+    {
+        Estimate = est;
+        EstimateText = est?.Summary ?? "";
+        EstimateTooltip = est?.Breakdown;
+        EstimateNote = est?.DominantText;
+    }
+
     /// <summary>
-    /// Over the monthly Claude budget: asks "Run anyway?" before a tool that uses Claude. True = go ahead.
+    /// The one question before a run that uses Claude: over the monthly budget ("Run anyway?"), the estimate over the
+    /// Settings threshold ("This run is estimated at about $X. Run it?"), or both in one dialog. True = go ahead.
     /// </summary>
-    internal async Task<bool> ConfirmBudgetAsync(CancellationToken ct = default)
+    internal async Task<bool> ConfirmRunAsync(CancellationToken ct = default)
     {
         var usage = _shell.Usage;
-        if (!usage.NeedsConfirm(UsesClaude) || usage.Budget is not { } budget) return true;
+        var text = usage.RunConfirmText(UsesClaude, Estimate?.HighUsd);
+        if (text is null) return true;
+        bool overBudget = usage.NeedsConfirm(UsesClaude);
         bool go;
-        try { go = await _shell.Dialogs.ConfirmAsync(ClaudeBudget.ConfirmText(budget), ct); }
+        try { go = await _shell.Dialogs.ConfirmAsync(text, ct); }
         catch (OperationCanceledException) { go = false; }
-        if (!go) AppendLog($"Not run: this month's Claude spend is over your budget of ${budget:0.00}.");
-        else _shell.AdminLog.Record("budget.override", Project?.Name, Info.Id);
+        if (!go)
+            AppendLog(overBudget && usage.Budget is { } b
+                ? $"Not run: this month's Claude spend is over your budget of ${b:0.00}."
+                : $"Not run: the run was estimated at about {CostEstimate.Money(Estimate!.HighUsd)}.");
+        else if (overBudget) _shell.AdminLog.Record("budget.override", Project?.Name, Info.Id);
         return go;
     }
 
@@ -138,9 +202,11 @@ public sealed partial class ToolPageViewModel : ObservableObject
         Log.Clear(); Outputs.Clear();
         ResultSummary = null; ResultOk = null; NeedsApiKey = false;
         RunProgress.Reset();
-        if (!await ConfirmBudgetAsync()) return;
+        await EstimateReadyAsync();
+        if (!await ConfirmRunAsync()) return;
+        var estimate = Estimate;
         ProgressValue = 0; ProgressIndeterminate = true;
-        RunProgress.Start();
+        RunProgress.Start(estimate is null ? null : CostEstimate.Range(estimate.LowUsd, estimate.HighUsd));
         StartTicker();
         IsRunning = true;
         RunningChanged?.Invoke(this, true);
@@ -149,6 +215,7 @@ public sealed partial class ToolPageViewModel : ObservableObject
         var host = new WpfToolHost(this, _shell);
         _shell.AdminLog.Record("tool.run", Project.Name, Info.Id);
         using var scope = new LiveRunScope(_shell.RunLog.Start(Info.Id, Project), cost => UiPost.Post(() => RunProgress.AddCost(cost)));
+        if (estimate is not null) scope.Estimate(estimate.LowUsd, estimate.HighUsd);
         var finalState = ProgressState.Failed;
         var finalStep = "Failed";
         try

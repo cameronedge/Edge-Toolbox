@@ -54,6 +54,7 @@ public partial class SettingsDialog : Window
             : "Company setting, set by your admin.";
         SpentText.Text = SpentThisMonth();
         BudgetBox.Text = _settings.MonthlyBudgetUsd is { } budget ? budget.ToString("0.00", CultureInfo.InvariantCulture) : "";
+        ConfirmOverBox.Text = _settings.ConfirmRunsOverUsd is { } over ? over.ToString("0.00", CultureInfo.InvariantCulture) : "";
         UpdateKeyState();
     }
 
@@ -144,6 +145,13 @@ public partial class SettingsDialog : Window
         }
         if (budget != _settings.MonthlyBudgetUsd) _adminLog.Record("settings.monthly-budget", detail: budget is { } bv ? $"${bv:0.00}" : "none");
         _settings.MonthlyBudgetUsd = budget;
+        if (!ClaudeBudget.TryParse(ConfirmOverBox.Text, out var confirmOver))
+        {
+            ConfirmOverHint.Text = "Enter the amount in dollars, e.g. 2.00, or leave it empty to never ask.";
+            return;
+        }
+        if (confirmOver != _settings.ConfirmRunsOverUsd) _adminLog.Record("settings.confirm-over", detail: confirmOver is { } cv ? $"${cv:0.00}" : "none");
+        _settings.ConfirmRunsOverUsd = confirmOver;
 
         _settings.CutSheetLibrary = LibraryBox.Text.Trim();
         _settings.CompanySharedFolder = string.IsNullOrWhiteSpace(SharedBox.Text) ? null : SharedBox.Text.Trim();

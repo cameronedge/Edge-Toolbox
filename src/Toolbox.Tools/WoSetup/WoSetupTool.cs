@@ -23,6 +23,10 @@ public sealed class WoSetupSession
     public Func<WoGroupingStyle, IReadOnlyList<WoSpec>, IReadOnlyDictionary<int, string>, CancellationToken, Task<WoSuggestion>>? Suggest { get; init; }
     /// <summary>Null when Claude isn't available: the panel hides the Estimate hours button. Estimates the given WOs.</summary>
     public Func<IReadOnlyList<WoSpec>, IReadOnlyDictionary<int, string>, CancellationToken, Task<WoEstimateResult>>? Estimate { get; init; }
+    /// <summary>Local cost estimate of Suggest for the current WOs and assignments (no Claude call); null without Claude.</summary>
+    public Func<WoGroupingStyle, IReadOnlyList<WoSpec>, IReadOnlyDictionary<int, string>, CostEstimate>? SuggestCost { get; init; }
+    /// <summary>Local cost estimate of Estimate hours for the given WOs (no Claude call); null without Claude.</summary>
+    public Func<IReadOnlyList<WoSpec>, IReadOnlyDictionary<int, string>, CostEstimate>? EstimateCost { get; init; }
     public Func<IReadOnlyList<WoSpec>, IReadOnlyDictionary<int, string>, WoValidation> Validate =>
         (wos, a) => WoSetupRules.Validate(Lines, wos, a);
 }
@@ -140,6 +144,10 @@ public sealed class WoSetupTool : ITool
                 WoSetupPrompts.SuggestAsync(_claude, _prompts, ctx.Log, lines, current, a, style, ctx.Progress, c),
             Estimate = _claude is null ? null : (current, a, c) =>
                 WoSetupPrompts.EstimateAsync(_claude, _prompts, ctx.Log, lines, current, a, ctx.Progress, c),
+            SuggestCost = _claude is null ? null : (style, current, a) =>
+                WoSetupPrompts.SuggestCost(_prompts, ToolCostEstimates.ModelResolver(_claude), lines, current, a, style),
+            EstimateCost = _claude is null ? null : (current, a) =>
+                WoSetupPrompts.EstimateHoursCost(_prompts, ToolCostEstimates.ModelResolver(_claude), lines, current, a),
         };
 
         ctx.Host.Progress("Waiting for the WO assignment...", 0.2);

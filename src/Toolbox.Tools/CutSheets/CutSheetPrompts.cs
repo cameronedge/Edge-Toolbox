@@ -108,6 +108,12 @@ public static class CutSheetPrompts
     public const string FindPdfId = "cutsheets.find-manufacturer-pdf";
     public const string AiSpecId = "cutsheets.ai-spec";
 
+    /// <summary>
+    /// Web searches per call when the prompt's front matter sets no web_max_uses. A cut sheet search rarely needs more:
+    /// each search also brings in about 12K input tokens of result pages (the live runs: about 59K input with 5 allowed).
+    /// </summary>
+    public const int FindPdfWebUses = 3, AiSpecWebUses = 2;
+
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
     private static string ItemJson(CutSheetItem i) => JsonSerializer.Serialize(new
@@ -123,7 +129,7 @@ public static class CutSheetPrompts
     public static ClaudeRequest FindManufacturerPdf(CutSheetItem item, PromptRegistry? registry = null, string? version = null)
     {
         var p = (registry ?? PromptRegistry.Default).Get(FindPdfId, version);
-        return p.ToRequest([new TextPart("ITEM:\n" + ItemJson(item))], allowWebSearch: true);
+        return p.ToRequest([new TextPart("ITEM:\n" + ItemJson(item))], allowWebSearch: true) with { WebMaxUses = p.WebMaxUses ?? FindPdfWebUses };
     }
 
     public static PdfCandidates ParseCandidates(string json) =>
@@ -132,6 +138,6 @@ public static class CutSheetPrompts
     public static ClaudeRequest AiSpecSheet(CutSheetItem item, PromptRegistry? registry = null, string? version = null)
     {
         var p = (registry ?? PromptRegistry.Default).Get(AiSpecId, version);
-        return p.ToRequest([new TextPart("ITEM:\n" + ItemJson(item))], allowWebSearch: true);
+        return p.ToRequest([new TextPart("ITEM:\n" + ItemJson(item))], allowWebSearch: true) with { WebMaxUses = p.WebMaxUses ?? AiSpecWebUses };
     }
 }

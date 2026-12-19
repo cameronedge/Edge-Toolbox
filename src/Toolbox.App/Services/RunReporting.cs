@@ -34,6 +34,7 @@ public sealed class LiveRunScope(IRunScope inner, Action<decimal> onCost) : IRun
     public void Complete() => inner.Complete();
     public void Fail(Exception ex) => inner.Fail(ex);
     public void Dispose() => inner.Dispose();
+    public void Estimate(decimal lowUsd, decimal highUsd) => inner.Estimate(lowUsd, highUsd);
 
     public void Usage(string model, long inputTokens, long outputTokens, decimal costUsd)
     {

@@ -482,6 +482,66 @@ public class ProgressUsageViewModelTests
     }
 
     [Fact]
+    public async Task The_estimate_shows_before_run_and_beside_the_actual_after()
+    {
+        using var rig = new Rig();
+        var tool = new FakeEstimatingTool(new NoClaude(), 1.00m); // bound $1 -> $0.40–$0.75, under the $2 threshold
+        var page = await rig.PageAsync(tool);
+        await page.EstimateReadyAsync();
+        Assert.Equal("Estimated Claude cost: about $0.40–$0.75", page.EstimateText);
+        Assert.Contains("Opus", page.EstimateTooltip);
+        Assert.Null(page.EstimateNote); // under $1: no step named
+
+        await page.RunCommand.ExecuteAsync(null);
+        Assert.Empty(rig.Dialogs.Confirms);
+        Assert.Equal("Claude: $1.00 (estimated $0.40–$0.75)", page.RunProgress.CostText);
+        var e = Assert.Single(rig.Ledger.Entries());
+        Assert.Equal(0.40m, e.EstimateLowUsd);
+        Assert.Equal(0.75m, e.EstimateHighUsd);
+    }
+
+    [Fact]
+    public async Task A_run_estimated_over_the_threshold_asks_once_and_declining_does_not_run()
+    {
+        using var rig = new Rig(confirm: false);
+        var page = await rig.PageAsync(new FakeEstimatingTool(new NoClaude(), 4.00m)); // $1.60–$3.00
+        await page.EstimateReadyAsync();
+        Assert.Equal("Most of this is reading the schedule: 30 drawing sections on Opus", page.EstimateNote);
+
+        await page.RunCommand.ExecuteAsync(null);
+        Assert.Equal(new[] { "This run is estimated at about $3.00. Run it?" }, rig.Dialogs.Confirms);
+        Assert.False(page.RunProgress.IsVisible);
+        Assert.Empty(rig.Ledger.Entries());
+        Assert.Contains(page.Log, l => l.Contains("Not run"));
+    }
+
+    [Fact]
+    public async Task Over_budget_and_over_the_threshold_is_one_dialog()
+    {
+        using var rig = new Rig(confirm: true, budget: 1.00m);
+        rig.Ledger.Record(new UsageEntry(DateTimeOffset.Now, "door-schedule", "Golden Hotel", 1, 1, 1.20m, "complete"));
+        var page = await rig.PageAsync(new FakeEstimatingTool(new NoClaude(), 4.00m));
+        await page.EstimateReadyAsync();
+
+        await page.RunCommand.ExecuteAsync(null);
+        var q = Assert.Single(rig.Dialogs.Confirms);
+        Assert.Equal("You're over your monthly Claude budget ($1.00), and this run is estimated at about $3.00. Run it anyway?", q);
+        Assert.Equal(ProgressState.Complete, page.RunProgress.State);
+    }
+
+    [Fact]
+    public async Task An_empty_threshold_never_asks()
+    {
+        using var rig = new Rig(confirm: false);
+        var s = rig.Store.Load(); s.ConfirmRunsOverUsd = null; rig.Store.Save(s);
+        var page = await rig.PageAsync(new FakeEstimatingTool(new NoClaude(), 40.00m));
+        await page.EstimateReadyAsync();
+        await page.RunCommand.ExecuteAsync(null);
+        Assert.Empty(rig.Dialogs.Confirms);
+        Assert.Equal(ProgressState.Complete, page.RunProgress.State);
+    }
+
+    [Fact]
     public void Meter_without_budget()
     {
         using var rig = new Rig();
@@ -519,5 +579,24 @@ public class ProgressUsageViewModelTests
         // the ledger lives next to the test's settings, never in the real %LOCALAPPDATA%
         Assert.StartsWith(t.Path, sp.GetRequiredService<UsageLedger>().FilePath);
         Assert.Same(sp.GetRequiredService<UsageMeterViewModel>(), sp.GetRequiredService<ShellContext>().Usage);
+    }
+}
+
+/// <summary>A Claude tool with a fixed estimate (one Opus step of 30 images whose bound is <c>upperUsd</c>); spends $1.</summary>
+public sealed class FakeEstimatingTool(IClaudeClient claude, decimal upperUsd) : ITool, ICostEstimator
+{
+    public IClaudeClient Claude { get; } = claude;
+    public ToolInfo Info { get; } = new("fake-estimating", Department.Engineering, "Test", "Fake estimating tool", "", "", false, []);
+
+    public Task<CostEstimate?> EstimateCostAsync(CostEstimateContext ctx, CancellationToken ct = default) =>
+        Task.FromResult<CostEstimate?>(new CostEstimate([new CostStep
+        {
+            Name = "Schedule", Focus = "reading the schedule", Model = "claude-opus-5-5", Images = 30, ImageUnit = "drawing sections", UpperUsd = upperUsd,
+        }]));
+
+    public Task<ToolOutcome> RunAsync(ToolRunContext ctx, CancellationToken ct = default)
+    {
+        ctx.Log.Usage("claude-opus-5-5", 1000, 100, 1.00m);
+        return Task.FromResult(new ToolOutcome(true, "ok", []));
     }
 }

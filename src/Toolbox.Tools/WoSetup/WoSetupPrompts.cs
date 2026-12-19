@@ -103,6 +103,32 @@ public static class WoSetupPrompts
         return new WoSuggestion(added, result, notes, dropped, calls);
     }
 
+
+    // ------------------------------------------------------------------ cost estimates (local, for the button tooltips)
+
+    /// <summary>What Suggest would cost now: one call per chunk of the lines that still need a WO, with the real prompt text.</summary>
+    public static CostEstimate SuggestCost(PromptRegistry prompts, Func<string, string> modelFor, IReadOnlyList<WoLine> lines,
+        IReadOnlyList<WoSpec> existing, IReadOnlyDictionary<int, string> assignments, WoGroupingStyle style)
+    {
+        var todo = lines.Where(l => l.NeedsAssignment && !(assignments.TryGetValue(l.Row, out var a) && a.Trim().Length > 0)).ToList();
+        var def = prompts.Get(PromptId, "1");
+        var steps = todo.Chunk(ChunkSize)
+            .Select(c => PromptCost.Step(def, modelFor, "Suggest", 1, PromptText(c, existing, style, out _).Length, focus: "grouping the scope lines"))
+            .ToList();
+        return new CostEstimate(steps.Count == 0 ? [] : [PromptCost.Sum("Suggest", "grouping the scope lines", steps)]);
+    }
+
+    /// <summary>What Estimate hours would cost now for <paramref name="wos"/>: one call per batch, with the real prompt text.</summary>
+    public static CostEstimate EstimateHoursCost(PromptRegistry prompts, Func<string, string> modelFor, IReadOnlyList<WoLine> lines,
+        IReadOnlyList<WoSpec> wos, IReadOnlyDictionary<int, string> assignments)
+    {
+        var def = prompts.Get(EstimatePromptId, "1");
+        var steps = wos.Where(w => w.Number.Trim().Length > 0).Chunk(EstimateBatchSize)
+            .Select(b => PromptCost.Step(def, modelFor, "Estimate hours", 1, EstimateText(b, lines, assignments, out _).Length, focus: "estimating drafting hours"))
+            .ToList();
+        return new CostEstimate(steps.Count == 0 ? [] : [PromptCost.Sum("Estimate hours", "estimating drafting hours", steps)]);
+    }
+
     // ------------------------------------------------------------------ Adj Eng Hours estimate
 
     public const string EstimatePromptId = "wo-setup.estimate-hours";

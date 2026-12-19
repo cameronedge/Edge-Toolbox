@@ -132,29 +132,11 @@ internal sealed class MeteredClaude(ClaudeClient inner, LiveLedger ledger, strin
         }
     }
 
-    public decimal Estimate(ClaudeRequest r)
-    {
-        var p = ClaudePriceTable.For(inner.ModelFor(r.Tier));
-        long tokens = (r.System.Length + r.JsonSchema.Length) / 3 + 600;
-        foreach (var part in r.Parts)
-            tokens += part switch
-            {
-                TextPart t => t.Text.Length / 3 + 10,
-                ImagePart i => ImageTokens(i.Png) + 20,
-                _ => 0,
-            };
-        decimal cost = tokens * p.InputPerMTok / 1_000_000m + r.MaxTokens * p.OutputPerMTok / 1_000_000m;
-        if (r.AllowWebSearch) cost += 5 * ClaudePriceTable.WebSearchPerRequest + 60_000 * p.InputPerMTok / 1_000_000m;
-        return Math.Round(cost, 4);
-    }
+    /// <summary>The shared upper bound (ClaudeCostEstimator), the same math as the estimate shown before Run.</summary>
+    public decimal Estimate(ClaudeRequest r) => ClaudeCostEstimator.UpperBound(r, inner.ModelFor(r.Tier));
 
     /// <summary>PNG header size -> image tokens (w*h/750, capped at the high-res maximum).</summary>
-    public static long ImageTokens(byte[] png)
-    {
-        if (png.Length < 24) return 1600;
-        long w = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16, 4)), h = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20, 4));
-        return Math.Min(w * h / 750, 4800);
-    }
+    public static long ImageTokens(byte[] png) => ClaudeCostEstimator.ImageTokens(png);
 }
 
 /// <summary>Caps the cut sheet run to the first N items (a mix of hardware and materials with a maker named).</summary>

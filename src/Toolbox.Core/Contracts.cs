@@ -70,6 +70,8 @@ public interface IRunScope : IDisposable
     void Gate(string gate, string decision);
     void Warning(string message);
     void Usage(string model, long inputTokens, long outputTokens, decimal costUsd);
+    /// <summary>The estimate shown before Run (USD range), recorded with the run's actual spend. Optional.</summary>
+    void Estimate(decimal lowUsd, decimal highUsd) { }
     void Complete();
     void Fail(Exception ex);
 }
@@ -96,6 +98,8 @@ public sealed class AppSettings
     public string KeySource { get; set; } = "company";
     /// <summary>The user's own monthly Claude budget in dollars; null = no limit.</summary>
     public decimal? MonthlyBudgetUsd { get; set; }
+    /// <summary>Run asks first when its estimate is over this many dollars; null = never ask. Default $2.00.</summary>
+    public decimal? ConfirmRunsOverUsd { get; set; } = ClaudeBudget.DefaultConfirmOverUsd;
 }
 
 public interface ISettingsStore

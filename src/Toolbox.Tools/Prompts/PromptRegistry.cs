@@ -13,16 +13,18 @@ public sealed record PromptDefinition(
     bool CacheParts,
     string System,
     string JsonSchema,
-    string? Effort = null)
+    string? Effort = null,
+    int? WebMaxUses = null)
 {
     /// <summary>Builds the Claude request for this prompt (the run log records Id + Version).</summary>
     public ClaudeRequest ToRequest(IReadOnlyList<ClaudePart> parts, bool allowWebSearch = false, string? tierOverride = null) =>
-        new(Id, Version, System, parts, JsonSchema, tierOverride ?? Tier, MaxTokens, allowWebSearch, CacheParts, Effort);
+        new(Id, Version, System, parts, JsonSchema, tierOverride ?? Tier, MaxTokens, allowWebSearch, CacheParts, Effort,
+            allowWebSearch ? WebMaxUses : null);
 }
 
 /// <summary>
 /// Prompts are embedded resources under Prompts\, two files per version:
-///   &lt;id&gt;.v&lt;version&gt;.system.md   front matter (id, version, tier, max_tokens, cache_parts, optional effort) + system text
+///   &lt;id&gt;.v&lt;version&gt;.system.md   front matter (id, version, tier, max_tokens, cache_parts, optional effort and web_max_uses) + system text
 ///   &lt;id&gt;.v&lt;version&gt;.schema.json  JSON schema of the answer
 /// A prompt is never edited in place once shipped: a change is a new version file, so every
 /// output can be traced to the exact prompt text that produced it.
@@ -92,7 +94,8 @@ public sealed class PromptRegistry
             CacheParts: bool.TryParse(meta.GetValueOrDefault("cache_parts"), out var cp) && cp,
             System: body,
             JsonSchema: schema,
-            Effort: meta.TryGetValue("effort", out var ef) && ef.Length > 0 ? ef : null);
+            Effort: meta.TryGetValue("effort", out var ef) && ef.Length > 0 ? ef : null,
+            WebMaxUses: int.TryParse(meta.GetValueOrDefault("web_max_uses"), out var wm) && wm > 0 ? wm : null);
     }
 
     private static string Read(Assembly a, string name)

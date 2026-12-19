@@ -20,7 +20,7 @@ namespace Toolbox.Tools.ShopReview;
 /// </list>
 /// The run log gets counts and decisions only, never drawing or scope text.
 /// </summary>
-public sealed class ShopDrawingReviewTool : ITool
+public sealed partial class ShopDrawingReviewTool : ITool
 {
     public const string ToolId = "shop-drawing-review";
     public const string InputShop = "shop";

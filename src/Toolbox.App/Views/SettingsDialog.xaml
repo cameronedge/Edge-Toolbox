@@ -134,6 +134,20 @@
                             <TextBlock x:Name="BudgetHint" Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" Style="{StaticResource Caption}"
                                        Text="Leave empty for no limit. The meter turns amber at 80%, and tools that use Claude ask before running once you're over." />
                         </Grid>
+                        <Grid Style="{StaticResource Row}" Margin="12,0,12,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="{StaticResource LabelWidth}" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Confirm runs estimated over" Style="{StaticResource FieldLabel}" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <TextBlock Text="$" VerticalAlignment="Center" Margin="0,0,4,0" Style="{StaticResource FieldLabel}" />
+                                <TextBox x:Name="ConfirmOverBox" Width="96" AutomationProperties.Name="Confirm runs estimated over this many dollars" />
+                            </StackPanel>
+                            <TextBlock x:Name="ConfirmOverHint" Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" Style="{StaticResource Caption}"
+                                       Text="Run asks first when a run's estimated Claude cost is over this. Leave empty to never ask." />
+                        </Grid>
                     </StackPanel>
                 </Border>
 

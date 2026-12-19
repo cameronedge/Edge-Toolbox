@@ -16,7 +16,8 @@ public sealed record ClaudeRequest(
     int MaxTokens = 8000,
     bool AllowWebSearch = false,
     bool CacheParts = false,      // prompt-cache the image parts (re-used across steps)
-    string? Effort = null);       // "low" | "medium" | "high" | "xhigh" | "max"; null = model default
+    string? Effort = null,        // "low" | "medium" | "high" | "xhigh" | "max"; null = model default
+    int? WebMaxUses = null);      // web searches allowed per call when AllowWebSearch; null = the client default
 
 public sealed record ClaudeUsage(string Model, long InputTokens, long OutputTokens, decimal CostUsd,
     long CacheReadTokens = 0, long CacheWriteTokens = 0, int WebSearches = 0);

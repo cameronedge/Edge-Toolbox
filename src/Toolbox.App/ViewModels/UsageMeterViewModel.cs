@@ -49,6 +49,19 @@ public sealed partial class UsageMeterViewModel : ObservableObject
         OnPropertyChanged(nameof(IsOver));
     }
 
+    /// <summary>Runs estimated over this ask first (Settings); null = never ask.</summary>
+    public decimal? ConfirmOverUsd { get; private set; } = ClaudeBudget.DefaultConfirmOverUsd;
+
+    /// <summary>
+    /// The one question to ask before a run (over the monthly budget, the estimate over the Settings threshold, or both),
+    /// or null when the run can start. <paramref name="estimateUsd"/> is the high end of the run's estimate.
+    /// </summary>
+    public string? RunConfirmText(bool usesClaude, decimal? estimateUsd)
+    {
+        Refresh();
+        return ClaudeBudget.RunConfirmText(usesClaude, MonthTotal, Budget, estimateUsd, ConfirmOverUsd);
+    }
+
     /// <summary>True when a Claude tool should ask before running.</summary>
     public bool NeedsConfirm(bool usesClaude)
     {
@@ -61,8 +74,10 @@ public sealed partial class UsageMeterViewModel : ObservableObject
         var now = _now();
         var month = UsageLedger.MonthOf(now);
         var entries = _ledger.Entries();
-        decimal? budget;
-        try { budget = _settings.Load().MonthlyBudgetUsd; } catch (Exception) { budget = null; }
+        decimal? budget, confirmOver;
+        try { var s = _settings.Load(); budget = s.MonthlyBudgetUsd; confirmOver = s.ConfirmRunsOverUsd; }
+        catch (Exception) { budget = null; confirmOver = ClaudeBudget.DefaultConfirmOverUsd; }
+        ConfirmOverUsd = confirmOver is < 0 ? null : confirmOver;
         if (budget is <= 0) budget = null;
 
         MonthTotal = UsageLedger.Summary.MonthTotal(entries, month);
