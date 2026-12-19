@@ -25,3 +25,7 @@ appsettings.Local.json
 # Real project data used by tests lives in C:\dev\Toolbox-fixtures, never in the repo
 tests/**/Data/*.json
 tests/**/Data/*.xlsx
+
+# Model eval output (results hold project data)
+tools/Toolbox.Eval/out/
+

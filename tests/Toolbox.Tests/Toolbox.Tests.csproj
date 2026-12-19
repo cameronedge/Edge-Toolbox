@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <!-- Big arch sets: server GC halves the full-set text scan time (W3 spike 1). -->
@@ -27,6 +27,7 @@
     <ProjectReference Include="..\..\src\Toolbox.Claude\Toolbox.Claude.csproj" />
     <ProjectReference Include="..\..\src\Toolbox.Tools\Toolbox.Tools.csproj" />
     <ProjectReference Include="..\..\src\Toolbox.App\Toolbox.App.csproj" />
+    <ProjectReference Include="..\..\tools\Toolbox.Eval\Toolbox.Eval.csproj" />
   </ItemGroup>
 
 </Project>

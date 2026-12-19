@@ -99,13 +99,16 @@ internal sealed class LiveLedger
 /// request parts at the model's input price + MaxTokens at the output price + web search) to what was already spent
 /// and refuses the call if that could pass the run cap or the $8 total.
 /// </summary>
-internal sealed class MeteredClaude(ClaudeClient inner, LiveLedger ledger, string run, decimal runCap, Action<string> log) : IClaudeClient
+internal sealed class MeteredClaude(ClaudeClient inner, LiveLedger ledger, string run, decimal runCap, Action<string> log,
+    PromptModelOverrides? overrides = null) : IClaudeClient
 {
     public int Refused { get; private set; }
     public List<string> RefusedPrompts { get; } = [];
 
     public async Task<ClaudeResult> AskAsync(ClaudeRequest request, CancellationToken ct = default)
     {
+        // Per-prompt model override (model-overrides.json), applied first so the estimate and [ask] line use the real model.
+        request = (overrides ?? PromptModelOverrides.Empty).Apply(request, out var overrideNote);
         var est = Estimate(request);
         decimal spent = ledger.Spent, runSpent = ledger.RunSpent(run);
         if (spent + est > LiveLedger.TotalCap || runSpent + est > runCap)
@@ -116,7 +119,8 @@ internal sealed class MeteredClaude(ClaudeClient inner, LiveLedger ledger, strin
             throw new LiveBudgetException($"Live budget: {request.PromptId} not sent (estimate ${est:0.00}).");
         }
         log($"[ask] {request.PromptId} v{request.PromptVersion} tier={request.Tier} model={inner.ModelFor(request.Tier)} images={request.Parts.OfType<ImagePart>().Count()} " +
-            $"max={request.MaxTokens} effort={request.Effort} web={request.AllowWebSearch} est<=${est:0.000}");
+            $"max={request.MaxTokens} effort={request.Effort} web={request.AllowWebSearch} est<=${est:0.000}" +
+            (overrideNote is null ? "" : $" override: {overrideNote}"));
         var sw = System.Diagnostics.Stopwatch.StartNew();
         try
         {
@@ -257,7 +261,7 @@ internal sealed class LiveRun : IDisposable
             {
                 var c = sp.GetRequiredService<ClaudeClient>();
                 c.Events = e => Ledger.OnEvent(name, e, Log);
-                return Claude = new MeteredClaude(c, Ledger, name, runCap, Log);
+                return Claude = new MeteredClaude(c, Ledger, name, runCap, Log, PromptModelOverrides.LoadDefault(AppPaths.LocalRoot));
             });
             s.AddSingleton<ICutSheetBuilder>(sp => new CappedCutSheets(
                 (ICutSheetBuilder)ActivatorUtilities.CreateInstance(sp, typeof(CutSheetBuilder)), cutSheetCap, Log));

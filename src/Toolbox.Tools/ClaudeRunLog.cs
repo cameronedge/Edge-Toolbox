@@ -12,6 +12,9 @@ public static class ClaudeRunLog
     /// </summary>
     public static async Task<ClaudeResult> AskLoggedAsync(this IClaudeClient claude, IRunScope log, ClaudeRequest request, CancellationToken ct = default)
     {
+        // Per-prompt model override (model-overrides.json): say so in the run log.
+        if (claude is PromptOverrideClient o && o.Overrides.Describe(request) is { } note)
+            log.Gate("model override", $"{request.PromptId}: {note}");
         ClaudeResult res;
         try
         {
