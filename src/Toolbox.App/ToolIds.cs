@@ -9,11 +9,12 @@ public static class ToolIds
     public const string FinishHardwarePackage = "finish-hardware-package";
     public const string DoorSchedule = "door-schedule";
     public const string ShopDrawingReview = "shop-drawing-review";
+    public const string WoSetup = "wo-setup";
     public const string WoPackageBuilder = "wo-package-builder";
     public const string DrawingHyperlinker = "drawing-hyperlinker";
     public const string Demo = "demo";
 
     /// <summary>Ribbon order. Tools not listed come after these, by title.</summary>
     public static readonly IReadOnlyList<string> Order =
-        [FinishHardwarePackage, DoorSchedule, ShopDrawingReview, WoPackageBuilder, DrawingHyperlinker, Demo];
+        [FinishHardwarePackage, DoorSchedule, ShopDrawingReview, WoSetup, WoPackageBuilder, DrawingHyperlinker, Demo];
 }

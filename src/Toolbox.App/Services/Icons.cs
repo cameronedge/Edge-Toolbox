@@ -23,6 +23,7 @@ public static class Icons
         ["door"] = "\uE8FD",
         ["review"] = "\uE70F",
         ["package"] = "\uE7B8",
+        ["list"] = "\uEA37",       // List
         ["link"] = "\uE71B",
         ["demo"] = "\uE768",
         ["schedule"] = "\uE787",   // Calendar

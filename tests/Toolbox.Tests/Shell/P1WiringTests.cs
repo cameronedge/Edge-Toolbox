@@ -120,7 +120,8 @@ public class P1WiringTests
         Assert.IsType<FakeDoorScheduleTool>(door);
         Assert.False(ToolCatalog.IsPlaceholder(door));
         Assert.All(tools.Where(t => t.Info.Id != ToolIds.DoorSchedule), t => Assert.True(ToolCatalog.IsPlaceholder(t)));
-        Assert.Equal(ToolIds.Order.Take(5), tools.Select(t => t.Info.Id));
+        var ids = tools.Select(t => t.Info.Id).ToList();
+        Assert.Equal(ToolIds.Order.Where(ids.Contains), ids); // catalog order, whatever tools sit between the placeholders
         Assert.Single(errors); // the duplicate
     }
 

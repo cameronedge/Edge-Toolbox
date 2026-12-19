@@ -28,12 +28,24 @@ public static class NarrativeLoader
         IClaudeClient? claude = null, PromptRegistry? prompts = null, CancellationToken ct = default)
     {
         var reader = new NarrativeReader(excel);
+        var (map, ins) = await ResolveMapAsync(ctx, excel, path, claude, prompts, ct).ConfigureAwait(false);
+        return Finish(reader, path, map, ins);
+    }
+
+    /// <summary>
+    /// The confirmed column map (title heuristics, a saved mapping, Claude on titles only, the user's gate), without
+    /// reading any scope rows. For tools that read the narrative their own way (WO Setup).
+    /// </summary>
+    public static async Task<(NarrativeColumnMap Map, NarrativeInspection Inspection)> ResolveMapAsync(ToolRunContext ctx, IExcelService excel,
+        string path, IClaudeClient? claude = null, PromptRegistry? prompts = null, CancellationToken ct = default)
+    {
+        var reader = new NarrativeReader(excel);
         var ins = reader.Inspect(path);
         var map = ins.Map;
         foreach (var w in ins.Warnings) ctx.Log.Warning("narrative: " + w);
 
         if (map.IsStandard && ins.Undecided.Count == 0)
-            return Finish(reader, path, map, ins);
+            return (map, ins);
 
         // A mapping the user already confirmed for these exact titles.
         var saved = LoadSaved(ctx);
@@ -43,7 +55,7 @@ public static class NarrativeLoader
             if (refused.Count == 0 && NarrativeLayout.Required.All(r => applied.Col(r) != null))
             {
                 ctx.Log.Gate(GateId, "saved mapping used");
-                return Finish(reader, path, applied, ins);
+                return (applied, ins);
             }
             ctx.Log.Warning("narrative: the saved column mapping no longer fits (" + string.Join("; ", refused) + "); asking again.");
         }
@@ -54,7 +66,7 @@ public static class NarrativeLoader
 
         map = await ConfirmAsync(ctx, map, ct).ConfigureAwait(false);
         await SaveAsync(ctx, path, map, saved, ct).ConfigureAwait(false);
-        return Finish(reader, path, map, ins);
+        return (map, ins);
     }
 
     private static NarrativeReadResult Finish(NarrativeReader reader, string path, NarrativeColumnMap map, NarrativeInspection ins)
