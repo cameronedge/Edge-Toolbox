@@ -30,9 +30,15 @@ public sealed class ClaudeModelCatalog
                 _map[tier.Trim()] = model.Trim();
     }
 
-    /// <summary>Model id for a tier. Unknown tiers fall back to "standard".</summary>
-    public string ModelFor(string? tier) =>
-        _map.TryGetValue(string.IsNullOrWhiteSpace(tier) ? TierStandard : tier.Trim(), out var m) ? m : _map[TierStandard];
+    /// <summary>
+    /// Model id for a tier. A value that is already a model id ("claude-...", set by a per-prompt
+    /// <see cref="PromptModelOverrides"/> entry) is returned as is. Unknown tiers fall back to "standard".
+    /// </summary>
+    public string ModelFor(string? tier)
+    {
+        if (tier is not null && tier.Trim().StartsWith("claude-", StringComparison.OrdinalIgnoreCase)) return tier.Trim();
+        return _map.TryGetValue(string.IsNullOrWhiteSpace(tier) ? TierStandard : tier.Trim(), out var m) ? m : _map[TierStandard];
+    }
 }
 
 /// <summary>USD per million tokens for one model (one rate card).</summary>

@@ -1,4 +1,4 @@
-<Solution>
+﻿<Solution>
   <Folder Name="/src/">
     <Project Path="src/Toolbox.App/Toolbox.App.csproj" />
     <Project Path="src/Toolbox.Claude/Toolbox.Claude.csproj" />
@@ -8,6 +8,7 @@
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/ClaudeSpike/ClaudeSpike.csproj" />
+    <Project Path="tools/Toolbox.Eval/Toolbox.Eval.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Toolbox.Tests/Toolbox.Tests.csproj" />

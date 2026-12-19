@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Toolbox.Eval</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- Big arch sets: server GC halves the full-set text scan time (as in the test project). -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Toolbox.Core\Toolbox.Core.csproj" />
+    <ProjectReference Include="..\..\src\Toolbox.Documents\Toolbox.Documents.csproj" />
+    <ProjectReference Include="..\..\src\Toolbox.Claude\Toolbox.Claude.csproj" />
+    <ProjectReference Include="..\..\src\Toolbox.Tools\Toolbox.Tools.csproj" />
+  </ItemGroup>
+</Project>

@@ -70,7 +70,8 @@ public static class AppServices
                 Events = e => Debug.WriteLine($"Claude {e.Kind} {e.PromptId} {e.Detail}"), // content-free
             };
         });
-        s.AddSingleton<IClaudeClient>(sp => sp.GetRequiredService<ClaudeClient>());
+        // Per-prompt model overrides (model-overrides.json next to the app and in settings.Root); none = no change.
+        s.AddSingleton<IClaudeClient>(sp => new PromptOverrideClient(sp.GetRequiredService<ClaudeClient>(), PromptModelOverrides.LoadDefault(settings.Root)));
         s.AddSingleton(_ => PromptRegistry.Default);
         s.AddSingleton<NarrativeReader>();
 
